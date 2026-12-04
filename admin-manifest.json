@@ -1,0 +1,32 @@
+{
+  "id": "https://aafanoguide.github.io/Aafano-Guide-/admin.html",
+  "name": "Aafano Admin",
+  "short_name": "Aafano Admin",
+  "description": "Private Educator Admin Panel for Aafano Guide \u2014 Manage Courses, MCQs, Study Materials, eBooks & Students.",
+  "start_url": "https://aafanoguide.github.io/Aafano-Guide-/admin.html",
+  "scope": "https://aafanoguide.github.io/Aafano-Guide-/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#091530",
+  "theme_color": "#091530",
+  "icons": [
+    {
+      "src": "https://aafanoguide.github.io/Aafano-Guide-/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://aafanoguide.github.io/Aafano-Guide-/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://aafanoguide.github.io/Aafano-Guide-/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

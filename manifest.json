@@ -1,0 +1,19 @@
+{
+  "name": "Aafano Guide — Assam",
+  "short_name": "Aafano Guide",
+  "description": "Assam Paid Batches & 16-Question MCQ Quiz Markpoti",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#091530",
+  "theme_color": "#091530",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

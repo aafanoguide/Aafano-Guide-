@@ -836,14 +836,27 @@
       let supabaseSyncStatus = 'local'; // 'local' | 'syncing' | 'synced' | 'error'
 
       function getSupabaseConfig() {
-        const url = (db?.settings?.supabaseUrl || DEFAULT_SUPABASE.url || '').trim().replace(/\/$/, '');
-        const key = (db?.settings?.supabaseAnonKey || DEFAULT_SUPABASE.anonKey || '').trim();
+        const clean = (v) => String(v || '').trim().replace(/^['"`]+|['"`]+$/g, '').trim();
+        const url = clean(db?.settings?.supabaseUrl || DEFAULT_SUPABASE.url).replace(/\/$/, '');
+        const key = clean(db?.settings?.supabaseAnonKey || DEFAULT_SUPABASE.anonKey);
         return { url, key, enabled: Boolean(url.startsWith('https://') && key.length > 10) };
+      }
+
+      function buildSupabaseHeaders(key, extra = {}) {
+        const h = { 'apikey': key, ...extra };
+        // Support BOTH new sb_publishable_... keys AND legacy eyJ... JWT anon keys!
+        if (key.startsWith('eyJ')) {
+          h['Authorization'] = `Bearer ${key}`;
+        }
+        return h;
       }
 
       async function pushToSupabase(silent = true) {
         const cfg = getSupabaseConfig();
-        if (!cfg.enabled) return false;
+        if (!cfg.enabled) {
+          if (!silent) showToast('Enter valid https:// URL and Publishable/Anon Key first.', 'alert-circle');
+          return false;
+        }
         supabaseSyncStatus = 'syncing';
         try {
           const payload = {
@@ -876,21 +889,22 @@
           };
           const res = await fetch(`${cfg.url}/rest/v1/app_state?on_conflict=id`, {
             method: 'POST',
-            headers: {
-              'apikey': cfg.key,
-              'Authorization': `Bearer ${cfg.key}`,
+            headers: buildSupabaseHeaders(cfg.key, {
               'Content-Type': 'application/json',
               'Prefer': 'resolution=merge-duplicates,return=minimal'
-            },
+            }),
             body: JSON.stringify(payload)
           });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
+          if (!res.ok) {
+            const errTxt = await res.text().catch(() => '');
+            throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 80)}`);
+          }
           supabaseSyncStatus = 'synced';
           if (!silent) showToast('Synced to Supabase Cloud!');
           return true;
         } catch (err) {
           supabaseSyncStatus = 'error';
-          if (!silent) showToast('Supabase sync failed — check URL/Key & SQL table.', 'alert-circle');
+          if (!silent) showToast('Sync failed: ' + (err.message || 'Check URL/Key & SQL'), 'alert-circle');
           return false;
         }
       }
@@ -901,12 +915,12 @@
         supabaseSyncStatus = 'syncing';
         try {
           const res = await fetch(`${cfg.url}/rest/v1/app_state?id=eq.aafano_main&select=data`, {
-            headers: {
-              'apikey': cfg.key,
-              'Authorization': `Bearer ${cfg.key}`
-            }
+            headers: buildSupabaseHeaders(cfg.key)
           });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
+          if (!res.ok) {
+            const errTxt = await res.text().catch(() => '');
+            throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 80)}`);
+          }
           const rows = await res.json();
           if (Array.isArray(rows) && rows[0]?.data) {
             const remote = rows[0].data;

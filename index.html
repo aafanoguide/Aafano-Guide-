@@ -15,9 +15,9 @@
   <script>
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
-  url: 'https://your-project.supabase.co',
-  anonKey: 'sb_publishable_your_key_here'
-};
+      url: '',
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -180,7 +180,7 @@
         <!-- Brand Row -->
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div id="brandLogoTrigger" class="w-11 h-11 rounded-2xl border-2 border-[#f5b81b] bg-[#060f24] flex items-center justify-center shrink-0 shadow-inner cursor-pointer select-none">
+            <div class="w-11 h-11 rounded-2xl border-2 border-[#f5b81b] bg-[#060f24] flex items-center justify-center shrink-0 shadow-inner select-none">
               <span class="text-[#f5b81b] font-black text-lg tracking-tight">AG</span>
             </div>
             <div class="min-w-0">
@@ -2971,6 +2971,7 @@
       // 9. ADMIN PANEL RENDERER
       // =========================================================
       function renderAdminView() {
+        return renderCoursesView();
         if (!ui.adminUnlocked) {
           return `
             <section class="rounded-3xl bg-white border border-slate-200 p-6 shadow-sm text-center animate-in">
@@ -4462,6 +4463,7 @@
       // 10. MASTER RENDER & EVENT BINDING
       // =========================================================
       function switchNav(tab) {
+        if (tab === 'admin') return;
         if (ui.activeTab === 'markpoti' && tab !== 'markpoti') {
           stopQuizTimer();
         }
@@ -5912,29 +5914,7 @@
         btn.addEventListener('click', () => switchNav(btn.dataset.nav));
       });
 
-      // Secret 5-tap AG logo trigger to open Admin PIN screen (hidden from students)
-      let adminTapCount = 0;
-      let adminTapTimer = null;
-      const brandLogoTrigger = document.getElementById('brandLogoTrigger');
-      if (brandLogoTrigger) {
-        brandLogoTrigger.addEventListener('click', () => {
-          adminTapCount += 1;
-          clearTimeout(adminTapTimer);
-          if (adminTapCount >= 5) {
-            adminTapCount = 0;
-            playTone('click');
-            switchNav('admin');
-          } else {
-            adminTapTimer = setTimeout(() => { adminTapCount = 0; }, 2500);
-          }
-        });
-      }
-      function checkAdminHash() {
-        if (window.location.hash === '#admin') {
-          switchNav('admin');
-        }
-      }
-      window.addEventListener('hashchange', checkAdminHash);
+
 
       document.getElementById('soundToggleBtn').addEventListener('click', () => {
         soundEnabled = !soundEnabled;
@@ -5990,7 +5970,6 @@
       });
 
       render();
-      checkAdminHash();
       if (getSupabaseConfig().enabled) {
         pullFromSupabase(true);
       }

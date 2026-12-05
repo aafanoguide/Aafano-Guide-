@@ -15,9 +15,9 @@
   <script>
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
-  url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-  anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      url: 'https://aexjkzljxvcvcftuierd.supabase.co',
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -377,68 +377,7 @@
           },
           unlockedCourses: {}, // { courseId: { studentName, mobile, expiry, code, unlockedAt } }
           unlockedEbooks: {}, // { ebookId: { unlockedAt } }
-          ebooks: [
-            {
-              id: 'eb_1',
-              courseId: 'c_gnm',
-              subject: 'English',
-              title: 'Assam GNM 2027 English Grammar Pocket Guide',
-              author: 'Aafano Guide Editorial',
-              description: 'Complete determiners, prepositions, tense correction, voice & narration rules with exam shortcuts.',
-              coverUrl: '',
-              pdfUrl: '',
-              content: 'CHAPTER 1: DETERMINERS QUICK MASTER\n• A vs An depends on SOUND, not spelling: a university, an honest man, an umbrella.\n• Little / A little / The little (uncountable) vs Few / A few / The few (countable).\n\nCHAPTER 2: HIGH-FREQUENCY PREPOSITIONS\n• Good at (not in) Mathematics | Died of malaria | Senior to | Fond of | Prefer tea to coffee.',
-              isPaid: false,
-              price: 0,
-              published: true,
-              updatedAt: '2026-12-01'
-            },
-            {
-              id: 'eb_2',
-              courseId: 'c_gnm',
-              subject: 'Basic Medical Concepts',
-              title: 'GNM Nursing Rapid Revision eBook (2027 Edition)',
-              author: 'Aafano Medical Faculty',
-              description: 'High-yield human anatomy, vital signs, immunization chart & communicable diseases handbook.',
-              coverUrl: '',
-              pdfUrl: '',
-              content: 'AAFANO GUIDE — GNM NURSING RAPID REVISION EBOOK\n• Normal Body Temp: 37°C (98.6°F) | Normal Pulse: 72 bpm | Normal BP: 120/80 mmHg\n• Universal Donor: O- | Universal Recipient: AB+\n• Key Vaccines: BCG (Tuberculosis), OPV (Polio), DPT (Diphtheria, Pertussis, Tetanus), MMR.',
-              isPaid: true,
-              price: 149,
-              published: true,
-              updatedAt: '2026-12-02'
-            },
-            {
-              id: 'eb_3',
-              courseId: 'c_hslc',
-              subject: 'General Science',
-              title: 'SEBA HSLC 2027 Science Formula & One-Liner eBook',
-              author: 'Aafano Science Team',
-              description: 'Line-by-line NCERT Class 10 Chemistry, Physics & Biology formulas in English & অসমীয়া.',
-              coverUrl: '',
-              pdfUrl: '',
-              content: 'SEBA CLASS 10 SCIENCE ONE-LINERS\n• Pure Water pH = 7 (Neutral) | Baking Soda = NaHCO3 | Washing Soda = Na2CO3·10H2O\n• Ohm’s Law: V = IR | Power: P = VI = I²R\n• Human Heart Chambers: 4 (2 Atria + 2 Ventricles).',
-              isPaid: false,
-              price: 0,
-              published: true,
-              updatedAt: '2026-12-02'
-            },
-            {
-              id: 'eb_4',
-              courseId: 'c_adre',
-              subject: 'Assam GK & History',
-              title: 'Assam History & Geography 1000+ Facts eBook',
-              author: 'Aafano Assam Desk',
-              description: 'Ahom Dynasty timeline, National Parks, rivers, GI tags & Assam Polity for ADRE 3.0 & Police.',
-              coverUrl: '',
-              pdfUrl: '',
-              content: 'ASSAM GK MASTER HANDBOOK\n• Founder of Ahom Kingdom: Chaolung Sukaphaa (1228 AD)\n• UNESCO World Heritage Sites in Assam: Kaziranga (1985), Manas (1985), Charaideo Moidams (2024)\n• Largest River Island: Majuli | State Bird: White-winged Wood Duck (Deo Hanh).',
-              isPaid: true,
-              price: 199,
-              published: true,
-              updatedAt: '2026-12-03'
-            }
-          ],
+          ebooks: [],
           demoAttempts: {}, // { courseId: number }
           markpotiConfig: {
             freeAccessEnabled: true,
@@ -461,106 +400,11 @@
           },
           markpotiSubscriptions: {}, // { mobile10: { studentId, studentName, mobile, status, startDate, expiryDate, source, orderId, paymentId } }
           activeStudentMobile: '', // Tracks logged-in/active student mobile for Markpoti subscription check
-          studyMaterials: [
-            // FOLDER 1: MCQ NOTES (Independent PDF Notes)
-            { id: 'mat1', courseId: 'c_gnm', folder: 'mcq_notes', subject: 'English', chapter: 'Chapter 1: Determiners & Articles', title: 'Determiners & Prepositions — Complete Notes PDF', description: 'Concise exam-focused rules for a/an/the, little/few, and common prepositions with solved examples.', url: '', content: '1. ARTICLES (A / AN / THE)\n• Use "A" before consonant sounds: a university, a European, a one-rupee note.\n• Use "An" before vowel sounds: an honest man, an hour, an umbrella.\n\n2. LITTLE / A LITTLE / THE LITTLE (Uncountable)\n• Little = almost none | A little = some | The little = whatever small quantity exists.\n\n3. FEW / A FEW / THE FEW (Countable)\n• Few = almost none | A few = some | The few = all the small number specified.', published: true, updatedAt: '2026-12-01' },
-            { id: 'mat2', courseId: 'c_gnm', folder: 'mcq_notes', subject: 'General Science', chapter: 'Chapter 1: Human Body & Diseases', title: 'Human Body & Diseases — High-Yield Notes PDF', description: 'Important vital signs, blood groups, vitamin deficiencies, and SI units for Assam GNM 2027.', url: '', content: '• Normal Human Body Temperature: 37°C (98.6°F)\n• Universal Blood Donor: O- | Universal Recipient: AB+\n• Powerhouse of the Cell: Mitochondria\n• Vitamin Deficiencies: Vit A (Night Blindness), Vit B1 (Beri-Beri), Vit C (Scurvy), Vit D (Rickets)', published: true, updatedAt: '2026-12-01' },
-            // FOLDER 2: MCQ PDF (Uploaded Separately — NEVER auto-generated from Markpoti MCQs)
-            { id: 'mat3', courseId: 'c_gnm', folder: 'mcq_pdf', subject: 'English', topic: 'Topic1: Determiners', title: 'Determiners & Grammar Practice Set — PDF', description: 'Separately uploaded printable MCQ question set PDF with answer key at the end.', url: '', content: 'GNM 2027 — SEPARATELY UPLOADED MCQ PDF SAMPLE\n(Admin can replace this with a real .pdf upload or Google Drive PDF link in Admin Panel → Materials → MCQ PDF)\n\n1. She is ___ university student.  [Ans: A]\n2. He is ___ honest man.  [Ans: An]\n3. Give me ___ tea, please.  [Ans: A little]\n4. The patient died ___ malaria.  [Ans: of]', published: true, updatedAt: '2026-12-01' },
-            { id: 'mat4', courseId: 'c_gnm', folder: 'mcq_pdf', subject: 'Basic Medical Concepts', topic: 'Topic1:Diseases', title: 'Basic Medical Concepts 100-MCQ Booklet PDF', description: 'Uploaded PDF booklet covering communicable diseases, first aid, and human anatomy.', url: '', content: 'BASIC MEDICAL CONCEPTS — UPLOADED MCQ PDF SAMPLE\n(Replace with your real PDF file or Google Drive link in Admin Panel → Materials → MCQ PDF)\n\n1. Deficiency of Vitamin D causes: Rickets\n2. Normal human body temperature: 37°C (98.6°F)\n3. Universal blood donor group: O-', published: true, updatedAt: '2026-12-01' },
-            // FOLDER 3: VIDEO CLASS (YouTube / Video Links organized by Course, Subject & Chapter)
-            { id: 'mat5', courseId: 'c_gnm', folder: 'video_class', subject: 'English', chapter: 'Chapter 1: Determiners', title: 'Class 01: Determiners (Little / Few / Articles) Full Concept', description: 'Step-by-step explanation of Assam GNM determiner questions with tricks.', url: 'https://www.youtube.com/results?search_query=determiners+english+grammar+assam', published: true, updatedAt: '2026-12-01' },
-            { id: 'mat6', courseId: 'c_gnm', folder: 'video_class', subject: 'General Science', chapter: 'Chapter 3: Electricity & SI Units', title: 'Class 02: Electricity & SI Units Most Expected Questions', description: 'Complete revision of Ohm’s Law, SI units, and numericals.', url: 'https://www.youtube.com/results?search_query=class+10+electricity+si+units', published: true, updatedAt: '2026-12-01' },
-            { id: 'mat7', courseId: 'c_gnm', folder: 'video_class', subject: 'Mathematics', chapter: 'Chapter 1: Real Numbers', title: 'Class 03: Real Numbers & HCF/LCM Shortcuts', description: 'Fast calculation shortcuts for GNM entrance arithmetic.', url: 'https://www.youtube.com/results?search_query=real+numbers+hcf+lcm+shortcuts', published: true, updatedAt: '2026-12-01' },
-            // FOLDER 4: LIVE CLASS (Schedules, Date & Time, Meeting Link, Status: Upcoming / Live / Completed)
-            { id: 'mat8', courseId: 'c_gnm', folder: 'live_class', subject: 'English', title: 'Live Doubt & Rapid Revision Session — GNM 2027', description: 'Interactive live session covering Tense Correction & Voice Change doubts.', date: '2026-12-06', time: '20:00', url: 'https://www.youtube.com', status: 'Upcoming', published: true, updatedAt: '2026-12-01' },
-            // FOLDER 5: MOCK TEST (Wednesday & Sunday Question Papers, Exam Date)
-            { id: 'mat9', courseId: 'c_gnm', folder: 'mock_test', subject: 'Full Syllabus', title: 'Weekly Mock Test #01 (Wednesday Question Paper)', description: '100-mark full-syllabus practice question paper uploaded for Wednesday test.', examDate: '2026-12-09', scheduleDay: 'Wednesday', url: '', content: 'AAFANO GUIDE — WEDNESDAY MOCK TEST #01 (100 MARKS • 90 MINS)\n(Admin can upload the full Question Paper PDF or paste a Google Drive link in Admin Panel → Materials → Mock Test)\n\nSection A: English (25 Marks)\nSection B: General Science (25 Marks)\nSection C: Mathematics (25 Marks)\nSection D: Basic Medical Concepts (25 Marks)', published: true, updatedAt: '2026-12-01' },
-            { id: 'mat10', courseId: 'c_gnm', folder: 'mock_test', subject: 'Full Syllabus', title: 'Weekly Mock Test #02 (Sunday Grand Paper)', description: '100-mark full-syllabus Sunday mock test paper with OMR instructions.', examDate: '2026-12-13', scheduleDay: 'Sunday', url: '', content: 'AAFANO GUIDE — SUNDAY GRAND MOCK TEST #02 (100 MARKS • 90 MINS)\n(Admin can upload the full Question Paper PDF or paste a Google Drive link in Admin Panel → Materials → Mock Test)\n\nInstructions: Attempt all 100 questions. No negative marking.', published: true, updatedAt: '2026-12-01' }
-          ],
+          studyMaterials: [],
           issuedCodes: [],
-          students: [
-            {
-              studentId: 'AG-STU-1001',
-              name: 'Rahul Das',
-              mobile: '9864012345',
-              status: 'Active',
-              paymentStatus: 'Verified',
-              registeredAt: '2026-11-18',
-              device: {
-                deviceId: 'AG-DEV-8F2A91',
-                deviceLabel: 'Android Mobile • Chrome',
-                boundAt: '2026-11-18, 09:40 AM',
-                sessionToken: 'SESS-1001-A',
-                status: 'Bound'
-              },
-              courses: [
-                { courseId: 'c_gnm', code: 'AG-GNM-2345-270630-DEMO01', expiry: '2027-06-30', status: 'Active', paymentStatus: 'Paid' },
-                { courseId: 'c_adre', code: 'AG-ADRE-2345-270630-DEMO02', expiry: '2027-06-30', status: 'Active', paymentStatus: 'Paid' }
-              ],
-              auditLog: [
-                { action: 'Device Bound', scope: 'AG-DEV-8F2A91', date: '2026-11-18', time: '09:40 AM', reason: 'First authorized device login' }
-              ]
-            },
-            {
-              studentId: 'AG-STU-1002',
-              name: 'Priya Kalita',
-              mobile: '9435098765',
-              status: 'Suspended',
-              paymentStatus: 'Partial',
-              registeredAt: '2026-11-22',
-              device: {
-                deviceId: 'AG-DEV-4C7B12',
-                deviceLabel: 'Android Mobile • Chrome',
-                boundAt: '2026-11-22, 06:12 PM',
-                sessionToken: 'SESS-1002-A',
-                status: 'Bound'
-              },
-              courses: [
-                { courseId: 'c_hslc', code: 'AG-HSLC-8765-270630-DEMO03', expiry: '2027-06-30', status: 'Suspended', paymentStatus: 'Partial' }
-              ],
-              auditLog: [
-                { action: 'Suspended', scope: 'Account (All Courses)', date: '2026-12-01', time: '04:15 PM', reason: 'Pending installment verification' }
-              ]
-            },
-            {
-              studentId: 'AG-STU-1003',
-              name: 'Bikash Bora',
-              mobile: '7002154321',
-              status: 'Active',
-              paymentStatus: 'Verified',
-              registeredAt: '2026-05-10',
-              device: null,
-              courses: [
-                { courseId: 'c_police', code: 'AG-POLI-4321-261101-DEMO04', expiry: '2026-11-01', status: 'Active', paymentStatus: 'Paid' }
-              ],
-              auditLog: []
-            },
-            {
-              studentId: 'AG-STU-1004',
-              name: 'Mousumi Gogoi',
-              mobile: '8811022334',
-              status: 'Pending',
-              paymentStatus: 'Pending',
-              registeredAt: '2026-12-03',
-              device: null,
-              courses: [
-                { courseId: 'c_gnm', code: '', expiry: '2027-06-30', status: 'Pending', paymentStatus: 'Pending' }
-              ],
-              auditLog: [
-                { action: 'Registered', scope: 'GNM Nursing Entrance 2027', date: '2026-12-03', time: '11:05 AM', reason: 'Awaiting UPI payment verification' }
-              ]
-            }
-          ],
-          payments: [
-            { id: 'pay_1', studentId: 'AG-STU-1001', studentName: 'Rahul Das', mobile: '9864012345', courseId: 'c_gnm', amount: 799, mode: 'UPI', ref: 'UPI432901882', status: 'Verified', date: '2026-11-18' },
-            { id: 'pay_2', studentId: 'AG-STU-1001', studentName: 'Rahul Das', mobile: '9864012345', courseId: 'c_adre', amount: 599, mode: 'UPI', ref: 'UPI432902114', status: 'Verified', date: '2026-11-20' },
-            { id: 'pay_3', studentId: 'AG-STU-1002', studentName: 'Priya Kalita', mobile: '9435098765', courseId: 'c_hslc', amount: 699, mode: 'WhatsApp UPI', ref: 'UPI433109440', status: 'Pending', date: '2026-11-22' },
-            { id: 'pay_4', studentId: 'AG-STU-1004', studentName: 'Mousumi Gogoi', mobile: '8811022334', courseId: 'c_gnm', amount: 799, mode: 'UPI', ref: 'UPI435008112', status: 'Pending', date: '2026-12-03' }
-          ],
-          adminAuditLog: [
-            { action: 'System Initialized', target: 'Aafano Guide Admin', date: '2026-12-01', time: '09:00 AM', note: 'Dual independent CMS + Device Binding active' }
-          ],
+          students: [],
+          payments: [],
+          adminAuditLog: [],
           courses: [
             {
               id: 'c_gnm',
@@ -1887,7 +1731,7 @@
             </div>
             <h2 class="text-xl font-extrabold tracking-tight">Aafano Guide Paid Courses</h2>
             <p class="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
-              Enroll directly via <strong class="text-white">Pay Now</strong> or <strong class="text-white">WhatsApp</strong>, receive your personalized access code, and unlock your Course Vault (Notes, Video Classes &amp; Practice Sets).
+              Enroll directly via <strong class="text-white">Pay Now</strong> or <strong class="text-white">WhatsApp</strong>, receive your personalized access code, and unlock your Paid Classroom (Notes, Video Classes, Markpoti Quiz &amp; Mock Tests).
             </p>
           </section>
         `;
@@ -1932,18 +1776,10 @@
               <div class="flex flex-wrap gap-1.5 mt-2.5">${subjectPills}</div>
 
               <div class="grid grid-cols-2 gap-2.5 mt-4">
-                <button type="button" data-action="view-vault" data-id="${course.id}" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-[#091530] text-xs font-extrabold transition">
-                  <i data-lucide="list" class="w-4 h-4 shrink-0"></i>
-                  <span class="leading-tight text-left">View Subjects<br/>&amp; Vault</span>
-                </button>
-                <button type="button" data-action="unlock-course" data-id="${course.id}" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl ${isUnlocked ? 'bg-emerald-50 border border-emerald-300 text-emerald-800' : 'bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100'} text-xs font-extrabold transition">
-                  <i data-lucide="${isUnlocked ? 'shield-check' : 'key-round'}" class="w-4 h-4 shrink-0 ${isUnlocked ? 'text-emerald-600' : 'text-amber-600'}"></i>
-                  <span class="leading-tight text-left">${isUnlocked ? 'Vault<br/>Unlocked' : 'Unlock<br/>Course'}</span>
-                </button>
                 ${db.settings.playStoreMode ? `
                   <button type="button" data-action="unlock-course" data-id="${course.id}" class="col-span-2 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-[#091530] hover:bg-[#112554] text-[#f5b81b] text-xs font-extrabold transition">
-                    <i data-lucide="key-round" class="w-4 h-4 shrink-0"></i>
-                    <span>${isUnlocked ? 'Open Enrolled Paid Classroom' : 'Already Enrolled? Enter Access Code'}</span>
+                    <i data-lucide="${isUnlocked ? 'shield-check' : 'key-round'}" class="w-4 h-4 shrink-0"></i>
+                    <span>${isUnlocked ? 'Open Enrolled Paid Classroom' : 'Unlock Course with Access Code'}</span>
                   </button>
                 ` : `
                   <button type="button" data-action="pay-now" data-id="${course.id}" class="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-[#091530] hover:bg-[#112554] text-white text-xs font-extrabold transition">
@@ -1952,7 +1788,11 @@
                   </button>
                   <button type="button" data-action="whatsapp-enroll" data-id="${course.id}" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-[#16c15b] hover:bg-[#12a84e] text-white text-xs font-extrabold transition">
                     <i data-lucide="message-circle" class="w-4 h-4 shrink-0"></i>
-                    <span class="leading-tight text-left">${db.settings.whatsappNumber ? 'Enroll via<br/>WhatsApp' : 'Enroll via<br/>Email'}</span>
+                    <span class="leading-tight text-left">Enroll via<br/>WhatsApp</span>
+                  </button>
+                  <button type="button" data-action="unlock-course" data-id="${course.id}" class="col-span-2 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl ${isUnlocked ? 'bg-emerald-50 border border-emerald-300 text-emerald-800' : 'bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100'} text-xs font-extrabold transition">
+                    <i data-lucide="${isUnlocked ? 'shield-check' : 'key-round'}" class="w-4 h-4 shrink-0 ${isUnlocked ? 'text-emerald-600' : 'text-amber-600'}"></i>
+                    <span>${isUnlocked ? 'Open Paid Classroom (Unlocked)' : 'Already Paid? Unlock Course'}</span>
                   </button>
                 `}
               </div>
@@ -3122,10 +2962,7 @@
               <span class="px-2.5 py-1 rounded-lg bg-white/10 font-mono text-[10px] font-bold text-amber-300">${esc(curDev)}</span>
             </div>
             <p class="text-[11px] text-slate-300 leading-relaxed">Paid accounts bind automatically to their first device. Free Demo has no device restriction. Admin approval is required to unbind or replace a device.</p>
-            <label class="inline-flex items-center gap-2 text-xs font-bold text-amber-300 cursor-pointer pt-1">
-              <input id="simOtherDevToggle" type="checkbox" ${ui.simulateOtherDevice ? 'checked' : ''} class="w-4 h-4 accent-[#f5b81b] rounded" />
-              <span>Test Mode: Simulate 2nd Unauthorized Device</span>
-            </label>
+
           </div>
 
           <div class="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
@@ -3866,7 +3703,8 @@
 
         const editMcq = ui.editingMcqId ? db.mcqs.find(m => m.id === ui.editingMcqId) : null;
 
-        const subjectMcqs = db.mcqs.filter(m => m.courseId === ui.adminMcqCourseId && m.subjectId === ui.adminMcqSubjectId);
+        const selectedTopicObj = topics.find(t => t.id === ui.adminMcqTopicId);
+        const subjectMcqs = db.mcqs.filter(m => m.courseId === ui.adminMcqCourseId && m.subjectId === ui.adminMcqSubjectId && (!ui.adminMcqTopicId || m.topicId === ui.adminMcqTopicId));
         const qSearch = ui.adminMcqSearch.trim().toLowerCase();
         const filteredList = qSearch ? subjectMcqs.filter(m => m.q.toLowerCase().includes(qSearch) || m.options.some(o => o.toLowerCase().includes(qSearch))) : subjectMcqs;
 
@@ -3958,7 +3796,7 @@
 
           <div class="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600">MARKPOTI MCQ BANK (${subjectMcqs.filter(m => m.active !== false).length}/${subjectMcqs.length} Active)</span>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600">${selectedTopicObj ? esc(selectedTopicObj.name) + ' MCQS' : 'MARKPOTI MCQ BANK'} (${subjectMcqs.filter(m => m.active !== false).length}/${subjectMcqs.length} Active)</span>
               <div class="flex items-center gap-1">
                 <button type="button" id="activateAllMcqsBtn" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-extrabold">Activate Set</button>
                 <button type="button" id="deactivateAllMcqsBtn" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-extrabold">Pause Set</button>
@@ -4457,7 +4295,7 @@
               <span>Restore from Backup (.json)</span>
               <input id="restoreBackupInput" type="file" accept=".json,application/json" class="hidden" />
             </label>
-            <button type="button" id="resetDemoBtn" class="w-full py-2.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-extrabold">Reset to Default Data</button>
+            <button type="button" id="cleanDemoCloudBtn" class="w-full py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold">Clean Old Demo Data from Cloud (Keeps All Real MCQs &amp; Courses)</button>
           </div>
         `;
       }
@@ -4753,9 +4591,7 @@
             const c = db.courses.find(x => x.id === btn.dataset.id);
             const wa = String(db.settings.whatsappNumber || '').replace(/\D/g, '');
             if (!wa) {
-              const mail = db.settings.supportEmail || 'aafano30s@gmail.com';
-              window.location.href = `mailto:${mail}?subject=${encodeURIComponent('Course Enrollment: ' + (c?.name || ''))}&body=${encodeURIComponent('Hello AAFANO GUIDE, I would like to enroll in ' + (c?.name || '') + '.')}`;
-              showToast('Opening email support: ' + mail);
+              showToast('WhatsApp enrollment number will be updated soon. Use Pay Now or contact support.', 'info');
               return;
             }
             const txt = encodeURIComponent(`Hello AAFANO GUIDE! I want to enroll in *${c?.name}* (${c?.fee}). Please share enrollment details.`);
@@ -5071,14 +4907,6 @@
         });
 
         // Admin -> Devices (One Student = One Mobile Device)
-        const simDevTog = document.getElementById('simOtherDevToggle');
-        if (simDevTog) {
-          simDevTog.onchange = (e) => {
-            ui.simulateOtherDevice = e.target.checked;
-            showToast(ui.simulateOtherDevice ? 'Simulating 2nd Unauthorized Device!' : 'Restored Primary Device');
-            render();
-          };
-        }
         document.querySelectorAll('[data-unbind-dev]').forEach(btn => {
           btn.onclick = () => {
             const stu = db.students.find(s => s.studentId === btn.dataset.unbindDev);
@@ -5562,7 +5390,7 @@
         const ams = document.getElementById('admMcqSubject');
         if (ams) ams.onchange = (e) => { ui.adminMcqSubjectId = e.target.value; ui.adminMcqTopicId = ''; render(); };
         const amt = document.getElementById('admMcqTopic');
-        if (amt) amt.onchange = (e) => { ui.adminMcqTopicId = e.target.value; };
+        if (amt) amt.onchange = (e) => { ui.adminMcqTopicId = e.target.value; render(); };
         const qAddTop = document.getElementById('quickAddTopicBtn');
         if (qAddTop) {
           qAddTop.onclick = () => {
@@ -5800,12 +5628,21 @@
             r.readAsText(f);
           };
         }
-        const resetBtn = document.getElementById('resetDemoBtn');
-        if (resetBtn) {
-          resetBtn.onclick = () => {
-            db = createDefaultData();
-            saveState();
-            showToast('Reset to default data');
+        const cleanDemoBtn = document.getElementById('cleanDemoCloudBtn');
+        if (cleanDemoBtn) {
+          cleanDemoBtn.onclick = async () => {
+            const demoStuIds = new Set(['AG-STU-1001', 'AG-STU-1002', 'AG-STU-1003', 'AG-STU-1004']);
+            const demoPayIds = new Set(['pay_1', 'pay_2', 'pay_3', 'pay_4']);
+            const demoMatIds = new Set(['mat1', 'mat2', 'mat3', 'mat4', 'mat5', 'mat6', 'mat7', 'mat8', 'mat9', 'mat10']);
+            const demoEbIds = new Set(['eb_1', 'eb_2', 'eb_3', 'eb_4']);
+            db.students = (db.students || []).filter(st => !demoStuIds.has(st.studentId));
+            db.payments = (db.payments || []).filter(p => !demoPayIds.has(p.id));
+            db.studyMaterials = (db.studyMaterials || []).filter(m => !demoMatIds.has(m.id));
+            db.ebooks = (db.ebooks || []).filter(eb => !demoEbIds.has(eb.id));
+            db.adminAuditLog = (db.adminAuditLog || []).filter(l => l.action !== 'System Initialized');
+            saveState(false);
+            const ok = await pushToSupabase(false);
+            showToast(ok ? 'Demo data cleaned & synced to Cloud! Real MCQs untouched.' : 'Demo data cleaned locally! Tap Push to Cloud.');
             render();
           };
         }

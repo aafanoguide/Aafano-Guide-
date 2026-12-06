@@ -16,8 +16,8 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-      anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -702,6 +702,7 @@
       }
 
       async function pushToSupabase(silent = true) {
+        return false; // Blocked in Student App (Read-Only Cloud Pull)
         const cfg = getSupabaseConfig();
         if (!cfg.enabled) {
           if (!silent) showToast('Enter valid https:// URL and Publishable/Anon Key first.', 'alert-circle');
@@ -803,13 +804,11 @@
         }
       }
 
-      function saveState(syncCloud = true) {
+      // Student app is strictly READ-ONLY for Supabase Cloud (never overwrites Admin cloud data)
+      function saveState() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
         } catch (e) {}
-        if (syncCloud && getSupabaseConfig().enabled) {
-          pushToSupabase(true);
-        }
       }
 
       let db = loadState();

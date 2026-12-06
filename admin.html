@@ -16,7 +16,7 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-      anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
+      anonKey: ''
     };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -845,6 +845,8 @@
         activeMaterialFolder: null, // 'mcq_notes' | 'mcq_pdf' | 'video_class' | 'live_class' | 'mock_test' | null
         materialSubjectFilter: 'all',
         adminMatCourseId: db.courses[0]?.id || '',
+        adminMatFilterSubject: '',
+        adminMatFilterTopic: '',
         adminMatFolder: 'mcq_notes',
         editingMaterialId: null,
         paidSubjectFilter: 'all',
@@ -4008,11 +4010,37 @@
             </button>
           </div>
 
+          ${(() => {
+            const filterSubList = Array.from(new Set([
+              ...subjectChoices,
+              ...folderItems.map(i => i.subject).filter(Boolean)
+            ]));
+            const subFiltered = ui.adminMatFilterSubject
+              ? folderItems.filter(i => i.subject === ui.adminMatFilterSubject)
+              : folderItems;
+            const filterTopicList = Array.from(new Set(
+              subFiltered.map(i => i.topic || i.chapter || i.scheduleDay || '').filter(Boolean)
+            ));
+            const visibleItems = ui.adminMatFilterTopic
+              ? subFiltered.filter(i => (i.topic || i.chapter || i.scheduleDay || '') === ui.adminMatFilterTopic)
+              : subFiltered;
+            const visPub = visibleItems.filter(m => m.published !== false).length;
+            return `
           <div class="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">${esc(fMeta.name)} (${pubCount} Published / ${folderItems.length} Total)</span>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">${esc(fMeta.name)} (${visPub} Published / ${visibleItems.length} Shown)</span>
             </div>
-            ${folderItems.map(item => {
+            <div class="grid grid-cols-2 gap-2">
+              <select id="admMatFilterSub" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white">
+                <option value="">All Subjects</option>
+                ${filterSubList.map(subName => `<option value="${esc(subName)}" ${ui.adminMatFilterSubject === subName ? 'selected' : ''}>${esc(subName)}</option>`).join('')}
+              </select>
+              <select id="admMatFilterTop" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white">
+                <option value="">All Topics / Chapters</option>
+                ${filterTopicList.map(topName => `<option value="${esc(topName)}" ${ui.adminMatFilterTopic === topName ? 'selected' : ''}>${esc(topName)}</option>`).join('')}
+              </select>
+            </div>
+            ${visibleItems.map(item => {
               const isPub = item.published !== false;
               const subInfo = [item.subject, item.chapter || item.topic || item.scheduleDay, item.examDate || item.date, item.time, item.status].filter(Boolean).join(' • ');
               return `
@@ -4034,8 +4062,9 @@
                   </div>
                 </div>
               `;
-            }).join('') || `<div class="text-xs text-slate-400 italic py-2 text-center">No items in ${esc(fMeta.name)} for this course yet.</div>`}
-          </div>
+            }).join('') || `<div class="text-xs text-slate-400 italic py-2 text-center">No items match this Subject/Topic filter in ${esc(fMeta.name)}.</div>`}
+          </div>`;
+          })()}
         `;
       }
 
@@ -4233,7 +4262,7 @@
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Admin Panel PIN</label>
-              <input id="setAdminPin" type="text" value="${esc(db.settings.adminPin)}" placeholder="1234" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono" />
+              <input id="setAdminPin" type="password" inputmode="numeric" value="" placeholder="Enter new PIN (leave blank to keep current)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono" />
             </div>
             <button type="button" id="saveSettingsBtn" class="w-full py-3 rounded-2xl bg-[#091530] text-[#f5b81b] font-extrabold text-xs">Save Settings</button>
           </div>
@@ -4449,7 +4478,11 @@
 
         // Admin -> Materials (Independent 5-Folder Management: Add, Edit, Delete, Upload, Publish/Unpublish)
         const admMatC = document.getElementById('admMatCourse');
-        if (admMatC) admMatC.onchange = (e) => { ui.adminMatCourseId = e.target.value; ui.editingMaterialId = null; render(); };
+        if (admMatC) admMatC.onchange = (e) => { ui.adminMatCourseId = e.target.value; ui.adminMatFilterSubject = ''; ui.adminMatFilterTopic = ''; ui.editingMaterialId = null; render(); };
+        const admMatFSub = document.getElementById('admMatFilterSub');
+        if (admMatFSub) admMatFSub.onchange = (e) => { ui.adminMatFilterSubject = e.target.value; ui.adminMatFilterTopic = ''; render(); };
+        const admMatFTop = document.getElementById('admMatFilterTop');
+        if (admMatFTop) admMatFTop.onchange = (e) => { ui.adminMatFilterTopic = e.target.value; render(); };
         document.querySelectorAll('[data-adm-folder]').forEach(btn => {
           btn.onclick = () => { ui.adminMatFolder = btn.dataset.admFolder; ui.editingMaterialId = null; playTone('click'); render(); };
         });
@@ -5570,7 +5603,8 @@
             db.settings.upiId = document.getElementById('setUpiId').value.trim();
             db.settings.supportEmail = document.getElementById('setSupEmail')?.value.trim() || 'aafano30s@gmail.com';
             db.settings.playStoreMode = Boolean(document.getElementById('setPlayStoreMode')?.checked);
-            db.settings.adminPin = document.getElementById('setAdminPin').value.trim() || '1234';
+            const enteredNewPin = document.getElementById('setAdminPin').value.trim();
+          if (enteredNewPin) db.settings.adminPin = enteredNewPin;
             db.settings.supabaseUrl = document.getElementById('setSupaUrl').value.trim();
             db.settings.supabaseAnonKey = document.getElementById('setSupaKey').value.trim();
             saveState();

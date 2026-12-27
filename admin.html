@@ -16,8 +16,8 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-       anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -788,6 +788,70 @@
           h['Authorization'] = `Bearer ${key}`;
         }
         return h;
+      }
+
+      function compressImageToJpegBlob(file, maxWidth = 1200, quality = 0.78) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Could not read selected image file.'));
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file.'));
+            img.onload = () => {
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (w > maxWidth) {
+                h = Math.round(h * (maxWidth / w));
+                w = maxWidth;
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              canvas.toBlob((blob) => {
+                if (!blob) reject(new Error('Image compression failed.'));
+                else resolve(blob);
+              }, 'image/jpeg', quality);
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function uploadQuestionImageToSupabase(file) {
+        const cfg = getSupabaseConfig();
+        if (!cfg.enabled) {
+          throw new Error('Supabase not connected. Add Publishable Key in Line 19 or Settings.');
+        }
+        const blob = await compressImageToJpegBlob(file, 1200, 0.78);
+        const bucket = 'question-images';
+        const fileName = `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+        const uploadUrl = `${cfg.url}/storage/v1/object/${bucket}/${fileName}`;
+        const res = await fetch(uploadUrl, {
+          method: 'POST',
+          headers: buildSupabaseHeaders(cfg.key, {
+            'Content-Type': 'image/jpeg',
+            'x-upsert': 'false'
+          }),
+          body: blob
+        });
+        if (!res.ok) {
+          let errText = '';
+          try { errText = await res.text(); } catch (_) {}
+          if (res.status === 404 || /not found|bucket/i.test(errText)) {
+            throw new Error('Bucket "question-images" not found. Create it as Public in Supabase Storage.');
+          }
+          if (res.status === 401 || res.status === 403 || /policy|row-level security/i.test(errText)) {
+            throw new Error('Upload blocked by Storage Policy. Add INSERT policy for "question-images" in Supabase.');
+          }
+          throw new Error(`Upload failed (${res.status}): ${errText.slice(0, 120) || 'Unknown error'}`);
+        }
+        const publicUrl = `${cfg.url}/storage/v1/object/public/${bucket}/${fileName}`;
+        return { url: publicUrl, sizeKB: Math.max(1, Math.round(blob.size / 1024)) };
       }
 
       async function pushToSupabase(silent = true) {
@@ -4323,7 +4387,18 @@
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">Image Link / URL (Optional — Pic-based)</label>
-                  <input id="mcqImgInput" type="url" value="${esc(editMcq?.imageUrl || '')}" placeholder="https://... (GitHub or Drive link)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <input id="mcqImgInput" type="url" value="${esc(editMcq?.imageUrl || '')}" placeholder="https://... (or use Camera / Gallery below)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                  <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <input id="mcqCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+                    <input id="mcqGalleryInput" type="file" accept="image/*" class="hidden" />
+                    <button type="button" id="mcqCameraBtn" class="px-2.5 py-1.5 rounded-lg bg-[#091530] text-[#f5b81b] text-[11px] font-bold hover:opacity-90 active:scale-95 transition">📷 Camera</button>
+                    <button type="button" id="mcqGalleryBtn" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 active:scale-95 transition">🖼️ Gallery</button>
+                    <button type="button" id="mcqImgClearBtn" class="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold hover:bg-slate-200 ${editMcq?.imageUrl ? '' : 'hidden'}">Clear</button>
+                  </div>
+                  <div id="mcqImgUploadStatus" class="text-[11px] font-semibold text-slate-500 mt-1 empty:hidden"></div>
+                  <div id="mcqImgPreviewWrap" class="mt-1.5 ${editMcq?.imageUrl ? '' : 'hidden'}">
+                    <img id="mcqImgPreview" src="${esc(editMcq?.imageUrl ? normalizeDriveImageUrl(editMcq.imageUrl) : '')}" alt="Preview" class="max-h-28 rounded-lg border border-slate-200 bg-slate-50 object-contain" />
+                  </div>
                 </div>
               </div>
               <div>
@@ -6094,6 +6169,77 @@
 
         const saveMcqBtn = document.getElementById('saveMcqBtn');
         if (saveMcqBtn) {
+          const mcqImgInputEl = document.getElementById('mcqImgInput');
+          const mcqCameraInputEl = document.getElementById('mcqCameraInput');
+          const mcqGalleryInputEl = document.getElementById('mcqGalleryInput');
+          const mcqCameraBtnEl = document.getElementById('mcqCameraBtn');
+          const mcqGalleryBtnEl = document.getElementById('mcqGalleryBtn');
+          const mcqImgClearBtnEl = document.getElementById('mcqImgClearBtn');
+          const mcqImgStatusEl = document.getElementById('mcqImgUploadStatus');
+          const mcqImgPreviewWrapEl = document.getElementById('mcqImgPreviewWrap');
+          const mcqImgPreviewEl = document.getElementById('mcqImgPreview');
+
+          const refreshMcqImgPreview = (url) => {
+            const cleaned = (url || '').trim();
+            if (mcqImgPreviewEl && mcqImgPreviewWrapEl) {
+              if (cleaned) {
+                mcqImgPreviewEl.src = normalizeDriveImageUrl(cleaned);
+                mcqImgPreviewWrapEl.classList.remove('hidden');
+                mcqImgClearBtnEl?.classList.remove('hidden');
+              } else {
+                mcqImgPreviewEl.removeAttribute('src');
+                mcqImgPreviewWrapEl.classList.add('hidden');
+                mcqImgClearBtnEl?.classList.add('hidden');
+              }
+            }
+          };
+
+          const handleMcqImagePick = async (file) => {
+            if (!file) return;
+            if (mcqImgStatusEl) {
+              mcqImgStatusEl.className = 'text-[11px] font-semibold text-amber-700 mt-1';
+              mcqImgStatusEl.textContent = '⏳ Shrinking & uploading photo...';
+            }
+            if (mcqCameraBtnEl) mcqCameraBtnEl.disabled = true;
+            if (mcqGalleryBtnEl) mcqGalleryBtnEl.disabled = true;
+            try {
+              const result = await uploadQuestionImageToSupabase(file);
+              if (mcqImgInputEl) mcqImgInputEl.value = result.url;
+              refreshMcqImgPreview(result.url);
+              if (mcqImgStatusEl) {
+                mcqImgStatusEl.className = 'text-[11px] font-bold text-emerald-700 mt-1';
+                mcqImgStatusEl.textContent = `✅ Uploaded (${result.sizeKB} KB) — ready to Save MCQ`;
+              }
+              showToast(`Photo uploaded (${result.sizeKB} KB)`, 'check-circle-2');
+            } catch (err) {
+              if (mcqImgStatusEl) {
+                mcqImgStatusEl.className = 'text-[11px] font-bold text-red-600 mt-1';
+                mcqImgStatusEl.textContent = `❌ ${err.message || 'Upload failed'}`;
+              }
+              showToast(err.message || 'Image upload failed', 'alert-circle');
+            } finally {
+              if (mcqCameraBtnEl) mcqCameraBtnEl.disabled = false;
+              if (mcqGalleryBtnEl) mcqGalleryBtnEl.disabled = false;
+              if (mcqCameraInputEl) mcqCameraInputEl.value = '';
+              if (mcqGalleryInputEl) mcqGalleryInputEl.value = '';
+            }
+          };
+
+          if (mcqCameraBtnEl && mcqCameraInputEl) mcqCameraBtnEl.onclick = () => mcqCameraInputEl.click();
+          if (mcqGalleryBtnEl && mcqGalleryInputEl) mcqGalleryBtnEl.onclick = () => mcqGalleryInputEl.click();
+          if (mcqCameraInputEl) mcqCameraInputEl.onchange = () => handleMcqImagePick(mcqCameraInputEl.files?.[0]);
+          if (mcqGalleryInputEl) mcqGalleryInputEl.onchange = () => handleMcqImagePick(mcqGalleryInputEl.files?.[0]);
+          if (mcqImgClearBtnEl && mcqImgInputEl) {
+            mcqImgClearBtnEl.onclick = () => {
+              mcqImgInputEl.value = '';
+              refreshMcqImgPreview('');
+              if (mcqImgStatusEl) mcqImgStatusEl.textContent = '';
+            };
+          }
+          if (mcqImgInputEl) {
+            mcqImgInputEl.addEventListener('input', () => refreshMcqImgPreview(mcqImgInputEl.value));
+          }
+
           saveMcqBtn.onclick = () => {
             const q = document.getElementById('mcqQInput').value.trim();
             const options = [0, 1, 2, 3].map(i => document.getElementById('mcqOpt' + i).value.trim());

@@ -16,12 +16,13 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-      anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
     :root {
@@ -104,6 +105,90 @@
       padding-bottom: 48px;
     }
     /* Markpoti Stage Hexagonal Question & Option Cards */
+
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@500;600;700;800&display=swap');
+    body, .mkp-q-text, .mkp-stmt-line, .mkp-opt-text {
+      font-family: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+    }
+    .mkp-exam-badge {
+      display: inline-block;
+      background: #facc15;
+      color: #b91c1c;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.25;
+      padding: 3px 12px;
+      border-radius: 9999px;
+      border: 1px solid rgba(185, 28, 28, 0.25);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      letter-spacing: 0.01em;
+    }
+    .mkp-match-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 14px;
+      background: rgba(6, 14, 32, 0.65);
+    }
+    .mkp-match-table th {
+      background: rgba(245, 184, 27, 0.18);
+      color: #f5b81b;
+      font-weight: 800;
+      text-align: left;
+      padding: 6px 8px;
+      border: 1px solid rgba(245, 184, 27, 0.45);
+    }
+    .mkp-match-table td {
+      color: #ffffff;
+      font-weight: 600;
+      padding: 6px 8px;
+      border: 1px solid rgba(245, 184, 27, 0.3);
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    .mkp-img-wrap {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 6px;
+      border: 1.5px solid rgba(245, 184, 27, 0.65);
+      cursor: zoom-in;
+      margin-bottom: 10px;
+    }
+    .mkp-img-wrap img {
+      display: block;
+      max-height: 195px;
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
+      border-radius: 10px;
+      margin: 0 auto;
+    }
+    .mkp-zoom-chip {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      background: rgba(9, 21, 48, 0.85);
+      color: #f5b81b;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      border: 1px solid rgba(245, 184, 27, 0.5);
+    }
+    .mkp-hex-q-inner {
+      background: linear-gradient(180deg, #0d2252 0%, #071330 100%);
+      clip-path: polygon(15px 0%, calc(100% - 15px) 0%, 100% 50%, calc(100% - 15px) 100%, 15px 100%, 0% 50%);
+      width: 100%;
+      height: 100%;
+      padding: 16px 24px;
+    }
+    @media (max-width: 420px) {
+      .mkp-hex-q-inner { padding: 14px 20px; }
+    }
+
     .mkp-hex-border {
       background: linear-gradient(90deg, #b47b09 0%, #fbbf24 50%, #b47b09 100%);
       padding: 2px;
@@ -711,8 +796,55 @@
           if (!silent) showToast('Enter valid https:// URL and Publishable/Anon Key first.', 'alert-circle');
           return false;
         }
+        if (window.__aafanoPushInFlight) {
+          if (!silent) showToast('Sync already in progress — please wait...', 'alert-circle');
+          return false;
+        }
+        const pushBtn = document.getElementById('pushSupaBtn');
+        const statusEl = document.getElementById('cloudSyncMetaLine');
+        window.__aafanoPushInFlight = true;
         supabaseSyncStatus = 'syncing';
+
+        if (!silent && pushBtn) {
+          pushBtn.disabled = true;
+          pushBtn.className = 'py-2.5 rounded-xl bg-red-600 text-white text-xs font-extrabold cursor-wait shadow animate-pulse';
+          pushBtn.textContent = `Syncing ${db.mcqs.length} MCQs...`;
+        }
+
+        const restoreBtnGreen = (msg) => {
+          if (pushBtn) {
+            pushBtn.disabled = false;
+            pushBtn.className = 'py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold';
+            pushBtn.textContent = 'Push to Cloud';
+          }
+          if (statusEl && msg) statusEl.innerHTML = msg;
+        };
+
         try {
+          // Overwrite Protection: check cloud MCQ count before overwriting
+          if (!silent) {
+            try {
+              const chkRes = await fetch(`${cfg.url}/rest/v1/app_state?id=eq.aafano_main&select=data`, {
+                headers: buildSupabaseHeaders(cfg.key)
+              });
+              if (chkRes.ok) {
+                const chkRows = await chkRes.json();
+                const remoteCount = Array.isArray(chkRows?.[0]?.data?.mcqs) ? chkRows[0].data.mcqs.length : 0;
+                if (remoteCount > db.mcqs.length) {
+                  const ok = confirm(`⚠️ Cloud currently has ${remoteCount} MCQs, but this phone has only ${db.mcqs.length} MCQs.\n\nAre you sure you want to OVERWRITE Cloud with fewer MCQs?`);
+                  if (!ok) {
+                    supabaseSyncStatus = 'synced';
+                    window.__aafanoPushInFlight = false;
+                    restoreBtnGreen(`<span class="text-amber-700 font-bold">Push cancelled • Cloud has ${remoteCount} MCQs</span>`);
+                    showToast('Push cancelled — Cloud MCQs kept safe!');
+                    return false;
+                  }
+                }
+              }
+            } catch (chkErr) {}
+          }
+
+          const nowIso = new Date().toISOString();
           const payload = {
             id: 'aafano_main',
             data: {
@@ -739,26 +871,35 @@
                 updateUrl: db.settings.updateUrl
               }
             },
-            updated_at: new Date().toISOString()
+            updated_at: nowIso
           };
+          const bodyStr = JSON.stringify(payload);
+          const sizeMB = formatBytesMB(bodyStr);
+
           const res = await fetch(`${cfg.url}/rest/v1/app_state?on_conflict=id`, {
             method: 'POST',
             headers: buildSupabaseHeaders(cfg.key, {
               'Content-Type': 'application/json',
               'Prefer': 'resolution=merge-duplicates,return=minimal'
             }),
-            body: JSON.stringify(payload)
+            body: bodyStr
           });
           if (!res.ok) {
             const errTxt = await res.text().catch(() => '');
             throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 80)}`);
           }
           supabaseSyncStatus = 'synced';
-          if (!silent) showToast('Synced to Supabase Cloud!');
+          ui.hasUnsavedLocalChanges = false;
+          try { localStorage.setItem(CLOUD_TS_KEY, nowIso); } catch (e) {}
+          window.__aafanoPushInFlight = false;
+          restoreBtnGreen(`<span class="text-emerald-700 font-extrabold">✅ Synced: ${db.mcqs.length} MCQs • ${sizeMB} MB</span>`);
+          if (!silent) showToast(`✅ Synced ${db.mcqs.length} MCQs (${sizeMB} MB) to Cloud!`);
           return true;
         } catch (err) {
           supabaseSyncStatus = 'error';
-          if (!silent) showToast('Sync failed: ' + (err.message || 'Check URL/Key & SQL'), 'alert-circle');
+          window.__aafanoPushInFlight = false;
+          restoreBtnGreen(`<span class="text-red-600 font-extrabold">❌ Sync failed: ${esc(err.message || 'Check connection')}</span>`);
+          showToast('❌ Cloud Sync failed: ' + (err.message || 'Check URL/Key & internet'), 'alert-circle');
           return false;
         }
       }
@@ -778,6 +919,10 @@
           const rows = await res.json();
           if (Array.isArray(rows) && rows[0]?.data) {
             const remote = rows[0].data;
+            if (silent && ui.hasUnsavedLocalChanges) {
+              supabaseSyncStatus = 'synced';
+              return false;
+            }
             if (Array.isArray(remote.courses)) db.courses = remote.courses;
             if (Array.isArray(remote.mcqs)) db.mcqs = remote.mcqs;
             if (Array.isArray(remote.studyMaterials)) db.studyMaterials = remote.studyMaterials;
@@ -808,9 +953,15 @@
       }
 
       function saveState(syncCloud = true) {
+        let localOk = true;
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-        } catch (e) {}
+          const serialized = JSON.stringify(db);
+          localStorage.setItem(STORAGE_KEY, serialized);
+        } catch (e) {
+          localOk = false;
+          showToast('⚠️ Phone 5 MB storage full! Move PDFs to Google Drive links & tap Push to Cloud.', 'alert-circle');
+        }
+        if (syncCloud) ui.hasUnsavedLocalChanges = true;
         if (syncCloud && getSupabaseConfig().enabled) {
           pushToSupabase(true);
         }
@@ -844,6 +995,13 @@
         activePaidCourseId: null, // when set on 'courses' tab, renders full-screen Paid Course Classroom page
         activeMaterialFolder: null, // 'mcq_notes' | 'mcq_pdf' | 'video_class' | 'live_class' | 'mock_test' | null
         materialSubjectFilter: 'all',
+        materialSelectedSubject: null,
+        materialSelectedTopic: null,
+        quizMedium: 'English',
+        quizLockedCourseId: null,
+        adminMcqMedium: 'all',
+        adminMcqQType: 'single',
+        hasUnsavedLocalChanges: false,
         adminMatCourseId: db.courses[0]?.id || '',
         adminMatFilterSubject: '',
         adminMatFilterTopic: '',
@@ -1200,10 +1358,143 @@
         return { courses, subjects, topics, mcqs: db.mcqs.length };
       }
 
-      function getFilteredMcqs(courseId, subjectId, topicId) {
+
+      const CLOUD_TS_KEY = 'aafano_cloud_updated_at';
+      const EXAM_TAG_KW_RE = /(hslc|seba|ahsec|pre[\s-]*final|pre[\s-]*board|half[\s-]*yearly|annual|final|unit[\s-]*test|mock[\s-]*test|neet|gnm|adre|tet|dist|district|nagaon|hojai|kamrup|dibrugarh|jorhat|silchar|cachar|barpeta|sonitpur|tezpur|sivasagar|golaghat|tinsukia|lakhimpur|darrang|goalpara|dhubri|nalbari|bongaigaon|kokrajhar|morigaon|dhemaji|biswanath|karbi|chira|majuli|bajali|tamulpur|20\d\d)/i;
+
+      function normalizeDriveImageUrl(url) {
+        if (!url) return '';
+        const u = String(url).trim();
+        const m1 = u.match(/drive\.google\.com\/file\/d\/([^\/?#]+)/i);
+        if (m1) return `https://drive.google.com/thumbnail?id=${m1[1]}&sz=w1200`;
+        const m2 = u.match(/drive\.google\.com\/open\?id=([^&#]+)/i);
+        if (m2) return `https://drive.google.com/thumbnail?id=${m2[1]}&sz=w1200`;
+        return u;
+      }
+
+      function subjectMatchesMedium(sub, medium) {
+        if (!sub) return false;
+        const m = (sub.medium || 'Both').toLowerCase();
+        const target = (medium || 'all').toLowerCase();
+        if (target === 'all') return true;
+        if (m === 'both') return true;
+        return m === target;
+      }
+
+      function parseExamTagAndBody(qObj) {
+        let raw = String(qObj?.q || '').trim();
+        let tag = String(qObj?.tag || '').trim();
+
+        if (!tag) {
+          // 1. Check trailing ( ... ) or [ ... ]
+          const br = raw.match(/\s*[\(\[]([^\)\]]{3,48})[\)\]]\s*$/);
+          if (br && EXAM_TAG_KW_RE.test(br[1])) {
+            tag = br[1].trim();
+            raw = raw.slice(0, br.index).trim();
+          } else {
+            // 2. Check trailing hyphen/en-dash/em-dash e.g. "-Pre Final 2025 Nagaon"
+            const hy = raw.match(/\s*[-–—]\s*([A-Za-z0-9\s.,'/]{4,48})$/);
+            if (hy && EXAM_TAG_KW_RE.test(hy[1]) && !hy[1].includes('?')) {
+              const candidate = hy[1].trim();
+              if (/20\d\d/.test(candidate) || /hslc|seba|ahsec|pre[\s-]*final|pre[\s-]*board|half[\s-]*yearly|neet|gnm|adre/i.test(candidate)) {
+                tag = candidate;
+                raw = raw.slice(0, hy.index).trim() + '—';
+              }
+            }
+          }
+        }
+        return { body: raw, tag };
+      }
+
+      function formatStatementLinesHtml(bodyText) {
+        const text = String(bodyText || '');
+        // Split inline (i) ... (ii) ... (iii) ... (iv) onto separate left-aligned lines
+        const stmtRe = /\s*(?=\((?:i|ii|iii|iv|v|vi|I|II|III|IV|V|VI)\)\s+)/g;
+        const parts = text.split(stmtRe).map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 2 && parts.some(p => /^\((?:i|ii|iii|iv|v|I|II|III|IV|V)\)/.test(p))) {
+          return parts.map((p, idx) => {
+            if (idx === 0) {
+              return `<div class="mkp-q-text text-[16px] sm:text-[17px] font-bold text-white leading-relaxed text-left mb-1.5">${esc(p)}</div>`;
+            }
+            return `<div class="mkp-stmt-line text-[16px] sm:text-[17px] font-bold text-white leading-relaxed text-left mt-1">${esc(p)}</div>`;
+          }).join('');
+        }
+        return `<div class="mkp-q-text text-[16px] sm:text-[17px] font-bold text-white leading-relaxed text-left whitespace-pre-line">${esc(text)}</div>`;
+      }
+
+      function buildMatchingTableHtml(qObj) {
+        const left = Array.isArray(qObj?.matchLeft) ? qObj.matchLeft : [];
+        const right = Array.isArray(qObj?.matchRight) ? qObj.matchRight : [];
+        if (!left.length && !right.length) return '';
+        const rows = Math.max(left.length, right.length);
+        let html = `<table class="mkp-match-table"><thead><tr><th>List I</th><th>List II</th></tr></thead><tbody>`;
+        for (let i = 0; i < rows; i++) {
+          html += `<tr><td>${esc(left[i] || '')}</td><td>${esc(right[i] || '')}</td></tr>`;
+        }
+        html += `</tbody></table>`;
+        return html;
+      }
+
+      function renderMarkpotiQuestionCardContent(qObj) {
+        const imgUrl = normalizeDriveImageUrl(qObj?.imageUrl || '');
+        const { body, tag } = parseExamTagAndBody(qObj);
+        const imgHtml = imgUrl ? `
+          <div class="text-center mb-2">
+            <div class="mkp-img-wrap" data-zoom-img="${esc(imgUrl)}" title="Tap to zoom">
+              <img src="${esc(imgUrl)}" alt="Question Diagram" loading="eager" />
+              <span class="mkp-zoom-chip">🔍 Tap to Zoom</span>
+            </div>
+          </div>
+        ` : '';
+        const bodyHtml = formatStatementLinesHtml(body);
+        const matchHtml = buildMatchingTableHtml(qObj);
+        const tagHtml = tag ? `
+          <div class="mt-2.5 flex justify-end">
+            <span class="mkp-exam-badge">${esc(tag)}</span>
+          </div>
+        ` : '';
+        return `${imgHtml}${bodyHtml}${matchHtml}${tagHtml}`;
+      }
+
+      function openImageZoomModal(url) {
+        if (!url) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'fixed inset-0 z-[9999] bg-black/90 flex flex-col items-center justify-center p-4';
+        wrap.innerHTML = `
+          <div class="w-full max-w-2xl flex items-center justify-between mb-2">
+            <span class="text-xs font-extrabold text-[#f5b81b]">🔍 Diagram Full View</span>
+            <button type="button" class="px-3 py-1.5 rounded-full bg-white/15 text-white text-xs font-extrabold border border-white/25">✕ Close</button>
+          </div>
+          <div class="w-full max-w-2xl max-h-[82vh] overflow-auto bg-white rounded-2xl p-2 flex items-center justify-center">
+            <img src="${esc(url)}" alt="Zoomed Diagram" class="max-w-full h-auto rounded-xl" />
+          </div>
+        `;
+        wrap.onclick = (e) => {
+          if (e.target === wrap || e.target.tagName === 'BUTTON') wrap.remove();
+        };
+        document.body.appendChild(wrap);
+      }
+
+      function formatBytesMB(str) {
+        try {
+          const bytes = new Blob([str]).size;
+          return (bytes / (1024 * 1024)).toFixed(2);
+        } catch (e) {
+          return ((str.length * 1.1) / (1024 * 1024)).toFixed(2);
+        }
+      }
+
+      function getFilteredMcqs(courseId, subjectId, topicId, medium) {
+        const course = db.courses.find(c => c.id === courseId);
+        const allowedSubIds = new Set(
+          (course?.subjects || [])
+            .filter(s => subjectMatchesMedium(s, medium))
+            .map(s => s.id)
+        );
         return db.mcqs.filter(m => {
           if (m.active === false) return false;
           if (m.courseId !== courseId) return false;
+          if (medium && medium !== 'all' && allowedSubIds.size && !allowedSubIds.has(m.subjectId)) return false;
           if (subjectId && subjectId !== 'all' && m.subjectId !== subjectId) return false;
           if (topicId && topicId !== 'all') {
             if (topicId === 'direct') return !m.topicId;
@@ -1275,6 +1566,84 @@
         return '';
       }
 
+      async function renderPdfCanvasReader(mountId, pdfSrc, watermarkText) {
+        const mount = document.getElementById(mountId);
+        if (!mount) return;
+        mount.innerHTML = '<div class="py-12 text-center text-xs font-bold text-slate-500">Loading PDF pages...</div>';
+        try {
+          if (!window.pdfjsLib) throw new Error('PDF viewer library still loading — please check internet and reopen.');
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          let loadingTask;
+          if (pdfSrc.startsWith('data:application/pdf')) {
+            const b64 = pdfSrc.split(',')[1] || '';
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            loadingTask = window.pdfjsLib.getDocument({ data: bytes });
+          } else {
+            loadingTask = window.pdfjsLib.getDocument({ url: pdfSrc });
+          }
+          const pdfDoc = await loadingTask.promise;
+          let zoomScale = 1.35;
+
+          const renderAllPages = async () => {
+            if (!document.getElementById(mountId)) return;
+            mount.innerHTML = `
+              <div class="sticky top-0 z-20 flex items-center justify-between gap-2 bg-[#091530]/95 text-white px-3 py-2 text-[11px] font-bold">
+                <span>${pdfDoc.numPages} Page${pdfDoc.numPages > 1 ? 's' : ''} • View-Only</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="${mountId}_zout" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 font-black text-sm">−</button>
+                  <span class="font-mono text-[10px] text-amber-300">${Math.round(zoomScale * 100)}%</span>
+                  <button type="button" id="${mountId}_zin" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 font-black text-sm">+</button>
+                </div>
+              </div>
+              <div id="${mountId}_pages" class="p-2.5 space-y-3 bg-slate-200/80"></div>
+            `;
+            const pagesHost = document.getElementById(mountId + '_pages');
+            const zout = document.getElementById(mountId + '_zout');
+            const zin = document.getElementById(mountId + '_zin');
+            if (zout) zout.onclick = () => { zoomScale = Math.max(0.85, Number((zoomScale - 0.25).toFixed(2))); renderAllPages(); };
+            if (zin) zin.onclick = () => { zoomScale = Math.min(2.6, Number((zoomScale + 0.25).toFixed(2))); renderAllPages(); };
+
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            for (let pNum = 1; pNum <= pdfDoc.numPages; pNum++) {
+              if (!document.getElementById(mountId + '_pages')) return;
+              const page = await pdfDoc.getPage(pNum);
+              const viewport = page.getViewport({ scale: zoomScale });
+              const wrap = document.createElement('div');
+              wrap.className = 'relative bg-white rounded-xl shadow-sm overflow-hidden border border-slate-300';
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.floor(viewport.width * dpr);
+              canvas.height = Math.floor(viewport.height * dpr);
+              canvas.style.width = '100%';
+              canvas.style.height = 'auto';
+              canvas.style.display = 'block';
+              const ctx = canvas.getContext('2d');
+              ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+              await page.render({ canvasContext: ctx, viewport }).promise;
+              wrap.appendChild(canvas);
+
+              if (watermarkText) {
+                const wm = document.createElement('div');
+                wm.className = 'pointer-events-none absolute inset-0 flex items-center justify-center opacity-15 -rotate-12 text-[11px] font-black text-slate-900 tracking-widest uppercase text-center px-3';
+                wm.textContent = watermarkText;
+                wrap.appendChild(wm);
+              }
+              const badge = document.createElement('div');
+              badge.className = 'text-[10px] font-bold text-slate-500 text-center py-1 bg-slate-50 border-t border-slate-200';
+              badge.textContent = 'Page ' + pNum + ' of ' + pdfDoc.numPages;
+              wrap.appendChild(badge);
+              pagesHost.appendChild(wrap);
+            }
+          };
+          await renderAllPages();
+        } catch (err) {
+          if (document.getElementById(mountId)) {
+            mount.innerHTML = `<div class="p-6 text-center text-xs font-bold text-rose-600">Could not open PDF (${esc(err.message || 'Check PDF file or internet')}).</div>`;
+          }
+        }
+      }
+
       function openMaterialViewer(matId, isAdminPreview = false) {
         const item = (db.studyMaterials || []).find(m => m.id === matId);
         if (!item) return;
@@ -1289,16 +1658,28 @@
         const unlockInfo = db.unlockedCourses[item.courseId] || { studentName: 'Authorized Student', mobile: '', studentId: 'PREVIEW' };
         const shortLivedToken = 'TOK-' + Math.random().toString(36).slice(2, 8).toUpperCase();
         const rawEmbed = toEmbedUrl(item.url);
+        const isRawPdf = Boolean(rawEmbed && (rawEmbed.startsWith('data:application/pdf') || rawEmbed.toLowerCase().endsWith('.pdf')));
         const secureEmbed = rawEmbed && isProtectedPdf && !rawEmbed.includes('drive.google.com')
           ? rawEmbed + '#toolbar=0&navpanes=0&scrollbar=0'
           : rawEmbed;
+        let pendingPdfCanvas = null;
 
         let bodyHtml = '';
 
         if (isProtectedPdf && !isAdminPreview) {
           // STRICT VIEW-ONLY STUDENT PDF READER: No Download, No Print, No Share, No External App Link
           const watermarkText = `${unlockInfo.studentName || 'Aafano Student'} • ${unlockInfo.mobile || unlockInfo.studentId || 'Protected'}`;
-          if (secureEmbed) {
+          if (isRawPdf) {
+            pendingPdfCanvas = { mountId: 'matPdfCanvasMount', src: rawEmbed, wm: watermarkText };
+            bodyHtml = `
+              <div class="flex items-center justify-between bg-[#091530] text-amber-300 rounded-xl px-3 py-2 mb-2.5 text-[10px] font-extrabold">
+                <span class="flex items-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i> VIEW-ONLY PROTECTED PDF</span>
+                <span class="font-mono text-slate-300">${shortLivedToken}</span>
+              </div>
+              <div id="matPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-300 bg-slate-100 select-none" oncontextmenu="return false"></div>
+              <p class="text-[10px] text-slate-500 mt-2 text-center">View-Only Mode • Download, Print &amp; External Sharing disabled.</p>
+            `;
+          } else if (secureEmbed) {
             bodyHtml = `
               <div class="flex items-center justify-between bg-[#091530] text-amber-300 rounded-xl px-3 py-2 mb-2.5 text-[10px] font-extrabold">
                 <span class="flex items-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i> VIEW-ONLY PROTECTED PDF</span>
@@ -1328,7 +1709,14 @@
           }
         } else {
           // Admin Preview OR Non-PDF Materials (Video Class, Live Class, Mock Test)
-          if (rawEmbed) {
+          if (isRawPdf) {
+            pendingPdfCanvas = { mountId: 'matPdfCanvasMount', src: rawEmbed, wm: isAdminPreview ? '' : `${unlockInfo.studentName || 'Aafano Student'} • View-Only` };
+            bodyHtml = `
+              ${item.description ? `<p class="text-xs text-slate-600 mb-3">${esc(item.description)}</p>` : ''}
+              <div id="matPdfCanvasMount" class="w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
+              ${isAdminPreview ? `<div class="text-[11px] text-emerald-700 font-bold mt-2 text-center">Admin Preview Mode (Full Access)</div>` : ''}
+            `;
+          } else if (rawEmbed) {
             bodyHtml = `
               ${item.description ? `<p class="text-xs text-slate-600 mb-3">${esc(item.description)}</p>` : ''}
               <div class="w-full h-[60vh] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
@@ -1368,60 +1756,160 @@
         `);
 
         document.getElementById('closeModalBtn').onclick = closeModal;
+        if (pendingPdfCanvas) renderPdfCanvasReader(pendingPdfCanvas.mountId, pendingPdfCanvas.src, pendingPdfCanvas.wm);
       }
 
       function renderPaidCoursePage(courseId) {
         const course = db.courses.find(c => c.id === courseId);
         if (!course) { ui.activePaidCourseId = null; return renderCoursesView(); }
         const unlockInfo = db.unlockedCourses[courseId] || { studentName: 'Admin Preview', expiry: '30/06/2027' };
-        const { subjectCount, mcqCount } = getCourseStats(course);
         const publishedCourseMats = (db.studyMaterials || []).filter(m => m.courseId === courseId && m.published !== false);
 
+        // Inside one of the 5 Study Material Folders -> Step 1: Subjects -> Step 2: Topics -> Materials
         if (ui.activeMaterialFolder) {
           const folderMeta = MATERIAL_FOLDERS.find(f => f.id === ui.activeMaterialFolder) || MATERIAL_FOLDERS[0];
           const folderItems = publishedCourseMats.filter(m => m.folder === folderMeta.id);
-          const subjectNames = ['all', ...Array.from(new Set([...course.subjects.map(s => s.name), ...folderItems.map(i => i.subject)].filter(Boolean)))];
-          const visibleItems = ui.materialSubjectFilter === 'all'
-            ? folderItems
-            : folderItems.filter(i => i.subject === ui.materialSubjectFilter);
 
+          // Step 1: Subject List inside the folder
+          if (!ui.materialSelectedSubject) {
+            const subNamesSet = new Set();
+            (course.subjects || []).forEach(s => { if (s.name) subNamesSet.add(s.name); });
+            folderItems.forEach(i => { if (i.subject) subNamesSet.add(i.subject); });
+            const subjectCards = Array.from(subNamesSet);
+
+            return `
+              <section class="space-y-3.5 animate-in">
+                <div class="flex items-center justify-between gap-2">
+                  <button type="button" id="backToPaidHomeBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to ${esc(course.name)}
+                  </button>
+                  <span class="px-2.5 py-1 rounded-full ${folderMeta.bg} ${folderMeta.text} text-[11px] font-extrabold">${folderItems.length} Total</span>
+                </div>
+
+                <div class="rounded-3xl bg-[#091530] text-white p-4 shadow-lg border border-white/10">
+                  <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl ${folderMeta.bg} ${folderMeta.text} flex items-center justify-center shrink-0">
+                      <i data-lucide="${folderMeta.icon}" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                      <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">Folder ${folderMeta.num} • Select Subject</div>
+                      <h2 class="text-lg font-black leading-tight">${esc(folderMeta.name)}</h2>
+                      <p class="text-[11px] text-slate-300 mt-0.5">${esc(folderMeta.sub)}</p>
+                    </div>
+                  </div>
+                  ${folderMeta.id === 'mock_test' ? `
+                    <div class="mt-3 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold flex items-center gap-2">
+                      <i data-lucide="calendar-days" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+                      <span>Schedule: 2 Question Papers every week — <strong>Wednesday &amp; Sunday</strong></span>
+                    </div>
+                  ` : ''}
+                </div>
+
+                <div class="space-y-2.5">
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Select Subject (${subjectCards.length})</div>
+                  ${subjectCards.map(subName => {
+                    const cnt = folderItems.filter(i => (i.subject || 'General') === subName).length;
+                    return `
+                      <button type="button" data-mat-open-sub="${esc(subName)}" class="w-full text-left rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 p-4 flex items-center justify-between gap-3 shadow-sm transition group">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="folder" class="w-5 h-5"></i>
+                          </div>
+                          <div class="min-w-0">
+                            <div class="text-sm font-extrabold text-[#091530] truncate">${esc(subName)}</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">${cnt} item${cnt === 1 ? '' : 's'} available</div>
+                          </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <span class="px-2.5 py-1 rounded-full bg-slate-100 text-[#091530] text-[11px] font-extrabold">${cnt}</span>
+                          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-[#091530]"></i>
+                        </div>
+                      </button>
+                    `;
+                  }).join('') || `
+                    <div class="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500">
+                      No subjects found yet. Add subjects in Admin Panel.
+                    </div>
+                  `}
+                </div>
+              </section>
+            `;
+          }
+
+          // Step 2: Inside a Subject -> Group by Topic (Topic 1, Topic 2, ..., General)
+          const subItems = folderItems.filter(i => (i.subject || 'General') === ui.materialSelectedSubject);
+          const subObj = (course.subjects || []).find(s => s.name === ui.materialSelectedSubject);
+          const orderedTopics = [];
+          if (subObj && Array.isArray(subObj.topics)) {
+            subObj.topics.forEach(t => { if (t.name && !orderedTopics.includes(t.name)) orderedTopics.push(t.name); });
+          }
+          subItems.forEach(item => {
+            const tLabel = (item.topic || item.chapter || 'General').trim() || 'General';
+            if (!orderedTopics.includes(tLabel)) orderedTopics.push(tLabel);
+          });
+
+          // If a specific topic is tapped, show its PDFs/items; otherwise show Topic list with item counts
+          if (!ui.materialSelectedTopic) {
+            return `
+              <section class="space-y-3.5 animate-in">
+                <div class="flex items-center justify-between gap-2">
+                  <button type="button" id="backToMatSubjectsBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Subjects
+                  </button>
+                  <span class="px-2.5 py-1 rounded-full ${folderMeta.bg} ${folderMeta.text} text-[11px] font-extrabold">${subItems.length} Items</span>
+                </div>
+
+                <div class="rounded-3xl bg-[#091530] text-white p-4 shadow-lg border border-white/10">
+                  <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">${esc(folderMeta.name)} • Select Topic</div>
+                  <h2 class="text-lg font-black leading-tight mt-0.5">${esc(ui.materialSelectedSubject)}</h2>
+                </div>
+
+                <div class="space-y-2">
+                  ${orderedTopics.map((tName, tidx) => {
+                    const tItems = subItems.filter(i => ((i.topic || i.chapter || 'General').trim() || 'General') === tName);
+                    return `
+                      <button type="button" data-mat-open-topic="${esc(tName)}" class="w-full text-left rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3 shadow-sm transition group">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <span class="w-8 h-8 rounded-xl bg-slate-100 text-[#091530] text-xs font-black flex items-center justify-center shrink-0">${tidx + 1}</span>
+                          <div class="min-w-0">
+                            <div class="text-sm font-extrabold text-[#091530] truncate">${esc(tName)}</div>
+                            <div class="text-[11px] text-slate-500">${tItems.length} file${tItems.length === 1 ? '' : 's'}</div>
+                          </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <span class="px-2 py-0.5 rounded-full ${tItems.length ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'} text-[11px] font-extrabold">${tItems.length}</span>
+                          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-[#091530]"></i>
+                        </div>
+                      </button>
+                    `;
+                  }).join('') || `
+                    <div class="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500">
+                      No topics added yet under ${esc(ui.materialSelectedSubject)}.
+                    </div>
+                  `}
+                </div>
+              </section>
+            `;
+          }
+
+          // Step 3: Inside Topic -> List of PDFs / Notes / Videos / Mock Tests
+          const visibleItems = subItems.filter(i => ((i.topic || i.chapter || 'General').trim() || 'General') === ui.materialSelectedTopic);
           return `
             <section class="space-y-3.5 animate-in">
               <div class="flex items-center justify-between gap-2">
-                <button type="button" id="backToPaidHomeBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
-                  <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to ${esc(course.name)}
+                <button type="button" id="backToMatTopicsBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
+                  <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Topics
                 </button>
                 <span class="px-2.5 py-1 rounded-full ${folderMeta.bg} ${folderMeta.text} text-[11px] font-extrabold">${visibleItems.length} Published</span>
               </div>
 
               <div class="rounded-3xl bg-[#091530] text-white p-4 shadow-lg border border-white/10">
-                <div class="flex items-center gap-3">
-                  <div class="w-11 h-11 rounded-2xl ${folderMeta.bg} ${folderMeta.text} flex items-center justify-center shrink-0">
-                    <i data-lucide="${folderMeta.icon}" class="w-6 h-6"></i>
-                  </div>
-                  <div>
-                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">Folder ${folderMeta.num} • Study Material</div>
-                    <h2 class="text-lg font-black leading-tight">${esc(folderMeta.name)}</h2>
-                    <p class="text-[11px] text-slate-300 mt-0.5">${esc(folderMeta.sub)}</p>
-                  </div>
-                </div>
-                ${folderMeta.id === 'mock_test' ? `
-                  <div class="mt-3 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold flex items-center gap-2">
-                    <i data-lucide="calendar-days" class="w-4 h-4 text-emerald-300 shrink-0"></i>
-                    <span>Schedule: 2 Question Papers every week — <strong>Wednesday &amp; Sunday</strong></span>
-                  </div>
-                ` : ''}
-              </div>
-
-              <div class="flex gap-1.5 overflow-x-auto hide-scrollbar pb-1">
-                ${subjectNames.map(s => `
-                  <button type="button" data-mat-filter="${esc(s)}" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition ${ui.materialSubjectFilter === s ? 'bg-[#091530] text-[#f5b81b] border-[#091530]' : 'bg-white text-slate-600 border-slate-200'}">${s === 'all' ? 'All Subjects' : esc(s)}</button>
-                `).join('')}
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">${esc(folderMeta.name)} • ${esc(ui.materialSelectedSubject)}</div>
+                <h2 class="text-lg font-black leading-tight mt-0.5">${esc(ui.materialSelectedTopic)}</h2>
               </div>
 
               <div class="space-y-2.5">
                 ${visibleItems.map((item, idx) => {
-                  const subTag = item.chapter || item.topic || item.scheduleDay || '';
                   let statusPill = '';
                   if (item.folder === 'live_class') {
                     const st = item.status || 'Upcoming';
@@ -1437,10 +1925,7 @@
                     <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
                       <div class="min-w-0">
                         <div class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
-                          <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[#091530] text-[10px] font-extrabold">${esc(item.subject || 'General')}</span>
-                            ${subTag ? `<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 text-[10px] font-bold">${esc(subTag)}</span>` : ''}
-                          </div>
+                          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[#091530] text-[10px] font-extrabold">${esc(item.subject || 'General')}</span>
                           ${statusPill}
                         </div>
                         <h3 class="text-sm font-extrabold text-[#091530] leading-snug">${idx + 1}. ${esc(item.title)}</h3>
@@ -1456,7 +1941,7 @@
                 }).join('') || `
                   <div class="rounded-2xl bg-white border border-slate-200 p-6 text-center">
                     <i data-lucide="folder-open" class="w-9 h-9 text-slate-300 mx-auto mb-2"></i>
-                    <div class="text-sm font-extrabold text-slate-700">No published items in ${esc(folderMeta.name)}</div>
+                    <div class="text-sm font-extrabold text-slate-700">No items uploaded in ${esc(ui.materialSelectedTopic)} yet</div>
                     <p class="text-xs text-slate-500 mt-1">Published uploads from <strong>Admin Panel → Materials</strong> appear here automatically.</p>
                   </div>
                 `}
@@ -1465,11 +1950,7 @@
           `;
         }
 
-        const courseSubjectList = ['all', ...course.subjects.map(s => s.name)];
-        const filteredBySub = ui.paidSubjectFilter === 'all'
-          ? publishedCourseMats
-          : publishedCourseMats.filter(m => m.subject === ui.paidSubjectFilter || m.subject === 'Full Syllabus');
-
+        // Paid Course Home: ONLY 2 Clean Options (Play Markpoti locked to this course + 5 Study Material Folders)
         return `
           <section class="space-y-4 animate-in">
             <div class="flex items-center justify-between gap-2">
@@ -1487,31 +1968,22 @@
                 <span class="text-[11px] text-emerald-300 font-bold">Valid till ${esc(unlockInfo.expiry)}</span>
               </div>
               <h2 class="text-xl font-black mt-2.5 leading-snug">${esc(course.name)}</h2>
-              <p class="text-xs text-slate-300 mt-1">${subjectCount} Subjects • ${mcqCount} Practice MCQs • Full Paid Classroom</p>
+              <p class="text-xs text-slate-300 mt-1">1. Play Markpoti (This Course Only) • 2. Course Materials</p>
 
               <button type="button" id="paidPagePlayMarkpotiBtn" class="mt-4 w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] hover:brightness-105 text-[#091530] font-black text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition">
                 <i data-lucide="crown" class="w-5 h-5"></i>
-                <span>PLAY MARKPOTI QUIZ (16 MCQS)</span>
+                <span>PLAY MARKPOTI</span>
               </button>
-            </div>
-
-            <div class="space-y-1.5">
-              <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Select Subject</div>
-              <div class="flex gap-1.5 overflow-x-auto hide-scrollbar pb-1">
-                ${courseSubjectList.map(s => `
-                  <button type="button" data-paid-sub="${esc(s)}" class="shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold border transition ${ui.paidSubjectFilter === s ? 'bg-[#091530] text-[#f5b81b] border-[#091530] shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">${s === 'all' ? 'All Subjects' : esc(s)}</button>
-                `).join('')}
-              </div>
             </div>
 
             <div class="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
               <div class="flex items-center justify-between px-0.5">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Study Material</h3>
-                <span class="text-[11px] font-bold text-emerald-700">Tap any folder to open</span>
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Course Materials</h3>
+                <span class="text-[11px] font-bold text-emerald-700">Subject → Topic wise</span>
               </div>
 
               ${MATERIAL_FOLDERS.map(f => {
-                const cnt = filteredBySub.filter(m => m.folder === f.id).length;
+                const cnt = publishedCourseMats.filter(m => m.folder === f.id).length;
                 return `
                   <button type="button" data-open-folder="${f.id}" class="w-full text-left rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 p-3.5 flex items-center justify-between gap-3 transition group">
                     <div class="flex items-center gap-3 min-w-0">
@@ -1550,13 +2022,25 @@
           return;
         }
         const rawEmbed = toEmbedUrl(eb.pdfUrl);
+        const isRawPdf = Boolean(rawEmbed && (rawEmbed.startsWith('data:application/pdf') || rawEmbed.toLowerCase().endsWith('.pdf')));
         const secureEmbed = rawEmbed && !isAdminPreview && !rawEmbed.includes('drive.google.com')
           ? rawEmbed + '#toolbar=0&navpanes=0&scrollbar=0'
           : rawEmbed;
         const shortTok = 'EBK-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+        let pendingEbPdf = null;
 
         let bodyHtml = '';
-        if (secureEmbed) {
+        if (isRawPdf) {
+          pendingEbPdf = { mountId: 'ebPdfCanvasMount', src: rawEmbed, wm: isAdminPreview ? '' : 'AAFANO GUIDE • VIEW-ONLY • NO DOWNLOAD' };
+          bodyHtml = `
+            <div class="flex items-center justify-between bg-[#091530] text-amber-300 rounded-xl px-3 py-2 mb-2.5 text-[10px] font-extrabold">
+              <span class="flex items-center gap-1.5"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> ${isAdminPreview ? 'ADMIN EBOOK PREVIEW' : 'PROTECTED VIEW-ONLY EBOOK'}</span>
+              <span class="font-mono text-slate-300">${shortTok}</span>
+            </div>
+            <div id="ebPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
+            ${!isAdminPreview ? `<p class="text-[10px] text-slate-500 mt-2 text-center font-semibold">View-Only Mode • Downloading, Printing &amp; Sharing are disabled.</p>` : ''}
+          `;
+        } else if (secureEmbed) {
           bodyHtml = `
             <div class="flex items-center justify-between bg-[#091530] text-amber-300 rounded-xl px-3 py-2 mb-2.5 text-[10px] font-extrabold">
               <span class="flex items-center gap-1.5"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> ${isAdminPreview ? 'ADMIN EBOOK PREVIEW' : 'PROTECTED VIEW-ONLY EBOOK'}</span>
@@ -1595,6 +2079,7 @@
           <div class="p-4 overflow-y-auto">${bodyHtml}</div>
         `);
         document.getElementById('closeModalBtn').onclick = closeModal;
+        if (pendingEbPdf) renderPdfCanvasReader(pendingEbPdf.mountId, pendingEbPdf.src, pendingEbPdf.wm);
       }
 
       function openBuyEbookModal(ebookId) {
@@ -2170,11 +2655,31 @@
         return Array.isArray(db.markpotiConfig.freeMcqIds) && db.markpotiConfig.freeMcqIds.includes(mcqId);
       }
 
-      function getFixedFreeMcqs(courseId, subjectId, topicId) {
-        if (!db.markpotiConfig?.freeAccessEnabled) return [];
-        const base = getFilteredMcqs(courseId, subjectId, topicId);
-        // STRICT: Return ONLY the exact fixed MCQ IDs selected by Admin (never random from full bank!)
-        return base.filter(m => isMcqSelectedFree(m.id));
+      function getFixedFreeMcqs(courseId, subjectId, topicId, medium) {
+        const cfg = db.markpotiConfig || {};
+        const course = db.courses.find(c => c.id === courseId);
+        const allowedSubIds = new Set(
+          (course?.subjects || [])
+            .filter(s => subjectMatchesMedium(s, medium))
+            .map(s => s.id)
+        );
+        const fixedIds = Array.isArray(cfg.freeMcqIds) ? cfg.freeMcqIds : [];
+        let pool = db.mcqs.filter(m => {
+          if (m.active === false) return false;
+          if (m.courseId !== courseId) return false;
+          if (medium && medium !== 'all' && allowedSubIds.size && !allowedSubIds.has(m.subjectId)) return false;
+          if (subjectId && subjectId !== 'all' && m.subjectId !== subjectId) return false;
+          if (topicId && topicId !== 'all') {
+            if (topicId === 'direct') return !m.topicId;
+            return m.topicId === topicId;
+          }
+          return true;
+        });
+        if (fixedIds.length) {
+          const picked = pool.filter(m => fixedIds.includes(m.id));
+          if (picked.length) pool = picked;
+        }
+        return pool.slice(0, Math.max(1, Number(cfg.defaultFreeLimit || 5)));
       }
 
       function getTopicFreeRule(topicId) {
@@ -2379,55 +2884,59 @@
       }
 
       function startMarkpotiQuiz() {
-        const name = ui.quizStudentName.trim();
-        if (!name) {
-          showToast('Please enter Student Name first', 'alert-circle');
+        const nameInput = document.getElementById('quizStudentInput');
+        const mobInput = document.getElementById('quizStudentMobInput');
+        const studentName = (nameInput ? nameInput.value : ui.quizStudentName).trim();
+        const studentMob = (mobInput ? mobInput.value : ui.quizStudentMobile).trim();
+        if (!studentName) {
+          showToast('Please enter your name first', 'alert-circle');
+          if (nameInput) nameInput.focus();
           return;
         }
-        const hasPremium = isMarkpotiPremiumActive() || isCourseUnlockedActive(ui.quizCourseId);
-        let pool = [];
-        let maxQs = 16;
+        ui.quizStudentName = studentName;
+        ui.quizStudentMobile = studentMob;
+        if (studentMob) {
+          db.activeStudentMobile = studentMob;
+          saveState(false);
+        }
 
-        if (hasPremium) {
-          // PREMIUM STUDENTS: Access ALL active Markpoti MCQs across ALL courses, subjects & topics
-          pool = shuffleArray(getFilteredMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId));
-          maxQs = 16;
-        } else {
-          // FREE STUDENTS: STRICTLY ONLY the exact FIXED Admin-selected Free MCQ IDs (never random from full bank!)
-          pool = getFixedFreeMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId);
-          if (pool.length === 0) {
-            const c = db.courses.find(x => x.id === ui.quizCourseId);
-            const s = c?.subjects.find(x => x.id === ui.quizSubjectId);
-            const t = s?.topics.find(x => x.id === ui.quizTopicId);
-            playTone('wrong');
-            openMarkpotiPremiumModal(t?.name || s?.name || c?.name || 'Premium Content');
+        const isPremium = isMarkpotiPremiumActive() || isCourseUnlockedActive(ui.quizCourseId);
+        if (!isPremium && ui.quizTopicId !== 'all') {
+          const rule = getTopicFreeRule(ui.quizTopicId);
+          if (!rule.isFree) {
+            openMarkpotiUpgradeModal('This topic is locked for Free users.');
             return;
           }
-          maxQs = Math.min(16, pool.length);
         }
 
-        if (pool.length === 0) {
-          showToast('No active MCQs in this selection. Add MCQs in Admin Panel.', 'alert-circle');
+        const med = ui.quizMedium || 'English';
+        const pool = isPremium
+          ? getFilteredMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, med)
+          : getFixedFreeMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, med);
+
+        if (!pool.length) {
+          showToast('No MCQs available for this Course/Medium/Subject yet.', 'alert-circle');
           return;
         }
-        const queue = pool.slice(0, maxQs);
-        const backups = pool.slice(maxQs);
+
+        const queue = isPremium
+          ? shuffleArray(pool).slice(0, 16)
+          : pool.slice(0, 16);
 
         ui.quizQueue = queue;
-        ui.quizBackupPool = backups;
+        ui.quizReserve = isPremium ? shuffleArray(pool).filter(q => !queue.some(x => x.id === q.id)) : [];
         ui.quizIndex = 0;
-        ui.quizCleared = 0;
-        ui.quizPoints = 0;
-        ui.quizSafePoints = 0;
         ui.quizSelectedOpt = null;
         ui.quizLocked = false;
         ui.quizEliminated = [];
-        ui.lifelines = { fifty: true, poll: true, dropOne: true, switchQ: true };
+        ui.quizPoints = 0;
+        ui.quizCorrectCount = 0;
         ui.quizPhase = 'playing';
-
-        playTone('intro');
+        ui.lifelines = { fifty: true, poll: true, dropOne: true, switchQ: true };
+        playTone('click');
         render();
         startQuizTimer();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
       function finishQuiz(reason, finalPts) {
@@ -2448,9 +2957,18 @@
       }
 
       function renderMarkpotiSetup() {
-        const course = db.courses.find(c => c.id === ui.quizCourseId) || db.courses[0];
+        const lockedCourse = ui.quizLockedCourseId ? db.courses.find(c => c.id === ui.quizLockedCourseId) : null;
+        if (lockedCourse) ui.quizCourseId = lockedCourse.id;
+        const course = lockedCourse || db.courses.find(c => c.id === ui.quizCourseId) || db.courses[0];
         if (course) ui.quizCourseId = course.id;
-        const subjects = course ? course.subjects : [];
+
+        if (!ui.quizMedium) ui.quizMedium = 'English';
+        const allCourseSubjects = course ? course.subjects : [];
+        const subjects = allCourseSubjects.filter(s => subjectMatchesMedium(s, ui.quizMedium));
+        if (ui.quizSubjectId !== 'all' && !subjects.some(s => s.id === ui.quizSubjectId)) {
+          ui.quizSubjectId = 'all';
+          ui.quizTopicId = 'all';
+        }
         const selectedSub = subjects.find(s => s.id === ui.quizSubjectId);
         const topics = selectedSub ? selectedSub.topics : [];
 
@@ -2458,12 +2976,21 @@
         const subInfo = getMarkpotiStudentSub();
         const isPremium = isMarkpotiPremiumActive() || isCourseUnlockedActive(ui.quizCourseId);
         const matchedMcqs = isPremium
-          ? getFilteredMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId)
-          : getFixedFreeMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId);
+          ? getFilteredMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, ui.quizMedium)
+          : getFixedFreeMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, ui.quizMedium);
         const queuedCount = Math.min(16, matchedMcqs.length);
 
         return `
           <section class="rounded-3xl bg-gradient-to-b from-[#0d1f47] to-[#08132c] border border-[#f5b81b]/45 p-5 shadow-2xl text-white animate-in space-y-4">
+            ${lockedCourse ? `
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" id="backFromLockedMarkpotiBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white text-xs font-extrabold hover:bg-white/15">
+                  <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to ${esc(lockedCourse.name)}
+                </button>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-extrabold">COURSE LOCKED</span>
+              </div>
+            ` : ''}
+
             <div class="flex flex-col items-center text-center">
               <div class="w-16 h-16 rounded-full border-2 border-[#f5b81b] bg-[#071128] gold-glow flex flex-col items-center justify-center">
                 <i data-lucide="crown" class="w-6 h-6 text-[#f5b81b]"></i>
@@ -2473,12 +3000,11 @@
               <p class="text-[11px] text-slate-300 mt-1">16-Question Grand Challenge • Safe Milestones at Q5 &amp; Q10 • 4 Study Boosters</p>
             </div>
 
-            <!-- FREE vs PREMIUM ACTIVE Banner -->
             ${isPremium ? `
               <div class="rounded-2xl bg-emerald-950/70 border border-emerald-400/50 p-3.5 flex items-center justify-between gap-2">
                 <div>
                   <div class="text-xs font-black text-emerald-300 flex items-center gap-1.5"><i data-lucide="shield-check" class="w-4 h-4"></i> PREMIUM ACTIVE</div>
-                  <div class="text-[11px] text-emerald-100 mt-0.5">Unlimited Access to All Markpoti Courses ${subInfo?.expiryDate ? '• Valid till ' + esc(subInfo.expiryDate) : ''}</div>
+                  <div class="text-[11px] text-emerald-100 mt-0.5">${lockedCourse ? esc(lockedCourse.name) + ' Unlocked' : 'Unlimited Access to All Markpoti Courses'} ${subInfo?.expiryDate ? '• Valid till ' + esc(subInfo.expiryDate) : ''}</div>
                 </div>
               </div>
             ` : `
@@ -2507,24 +3033,38 @@
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-[#f5b81b] mb-1">1. Select Course</label>
-                <select id="quizCourseSelect" class="w-full px-3.5 py-2.5 rounded-2xl bg-[#071128] border border-white/20 text-white text-sm font-semibold focus:outline-none focus:border-[#f5b81b]">
-                  ${db.courses.map(c => `<option value="${c.id}" ${c.id === ui.quizCourseId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-                </select>
+                <label class="block text-xs font-bold text-[#f5b81b] mb-1">1. Course</label>
+                ${lockedCourse ? `
+                  <div class="w-full px-3.5 py-2.5 rounded-2xl bg-[#071128] border border-emerald-400/50 text-white text-sm font-extrabold flex items-center justify-between">
+                    <span>${esc(lockedCourse.name)}</span>
+                    <span class="text-[10px] text-emerald-300 font-black">LOCKED</span>
+                  </div>
+                ` : `
+                  <select id="quizCourseSelect" class="w-full px-3.5 py-2.5 rounded-2xl bg-[#071128] border border-white/20 text-white text-sm font-semibold focus:outline-none focus:border-[#f5b81b]">
+                    ${db.courses.map(c => `<option value="${c.id}" ${c.id === ui.quizCourseId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+                  </select>
+                `}
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-[#f5b81b] mb-1">2. Select Subject</label>
+                <label class="block text-xs font-bold text-[#f5b81b] mb-1">2. Select Medium (মাধ্যম বাছক)</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" data-pick-medium="English" class="py-2.5 px-3 rounded-2xl border text-xs font-black transition ${ui.quizMedium === 'English' ? 'bg-[#f5b81b] text-[#091530] border-[#f5b81b] shadow' : 'bg-[#071128] text-white border-white/20 hover:border-[#f5b81b]/60'}">English Medium</button>
+                  <button type="button" data-pick-medium="Assamese" class="py-2.5 px-3 rounded-2xl border text-xs font-black transition ${ui.quizMedium === 'Assamese' ? 'bg-[#f5b81b] text-[#091530] border-[#f5b81b] shadow' : 'bg-[#071128] text-white border-white/20 hover:border-[#f5b81b]/60'}">Assamese Medium</button>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-[#f5b81b] mb-1">3. Select Subject (${esc(ui.quizMedium)} Medium)</label>
                 <select id="quizSubjectSelect" class="w-full px-3.5 py-2.5 rounded-2xl bg-[#071128] border border-white/20 text-white text-sm font-semibold focus:outline-none focus:border-[#f5b81b]">
-                  <option value="all" ${ui.quizSubjectId === 'all' ? 'selected' : ''}>All Subjects in Course</option>
+                  <option value="all" ${ui.quizSubjectId === 'all' ? 'selected' : ''}>All ${esc(ui.quizMedium)} Subjects</option>
                   ${subjects.map(s => `<option value="${s.id}" ${s.id === ui.quizSubjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
                 </select>
               </div>
 
-              <!-- Topic Picker with FREE & LOCKED PREMIUM Badges -->
               ${topics.length ? `
                 <div>
-                  <label class="block text-xs font-bold text-[#f5b81b] mb-1.5">3. Select Topic (${isPremium ? 'All Unlocked' : 'FREE vs PREMIUM'})</label>
+                  <label class="block text-xs font-bold text-[#f5b81b] mb-1.5">4. Select Topic / Chapter (${isPremium ? 'All Unlocked' : 'FREE vs PREMIUM'})</label>
                   <div class="max-h-44 overflow-y-auto space-y-1.5 pr-1">
                     <button type="button" data-pick-topic="all" class="w-full px-3 py-2 rounded-xl border text-left text-xs font-bold flex items-center justify-between ${ui.quizTopicId === 'all' ? 'bg-[#f5b81b] text-[#091530] border-[#f5b81b]' : 'bg-[#071128] text-white border-white/15'}">
                       <span>All ${isPremium ? 'Topics (16 MCQs)' : 'Free Topics'}</span>
@@ -2553,17 +3093,16 @@
               <div class="rounded-2xl bg-[#071128]/90 border border-white/15 p-3.5 space-y-2">
                 <div class="flex items-start gap-2 text-xs text-slate-200">
                   <i data-lucide="layers" class="w-4 h-4 text-[#f5b81b] shrink-0 mt-0.5"></i>
-                  <span>Ready: <strong>${queuedCount} MCQs</strong> queued (${db.mcqs.filter(m => m.active !== false).length} active in bank)</span>
+                  <span>Ready: <strong>${queuedCount} MCQs</strong> queued (${matchedMcqs.length} available in <strong>${esc(ui.quizMedium)} Medium</strong>)</span>
                 </div>
-                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                  <input id="quizTimerToggle" type="checkbox" ${ui.quizTimerOn ? 'checked' : ''} class="w-4 h-4 accent-[#f5b81b] rounded" />
-                  <span class="text-xs font-extrabold text-[#f5b81b]">45s Timer ${ui.quizTimerOn ? 'ON' : 'OFF'}</span>
+                <label class="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-xs font-semibold text-slate-200">
+                  <span>45s Question Timer</span>
+                  <input id="quizTimerToggle" type="checkbox" ${ui.quizTimerOn ? 'checked' : ''} class="w-4 h-4 accent-[#f5b81b]" />
                 </label>
               </div>
 
-              <button type="button" id="startQuizBtn" class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] hover:brightness-105 text-[#091530] font-black text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition">
-                <i data-lucide="play" class="w-5 h-5 fill-current"></i>
-                <span>START MARKPOTI QUIZ (${queuedCount} MCQS)</span>
+              <button type="button" id="startQuizBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] hover:brightness-105 text-[#091530] font-black text-sm tracking-wide shadow-xl gold-glow flex items-center justify-center gap-2 transition">
+                <i data-lucide="play" class="w-5 h-5 fill-current"></i> START MARKPOTI QUIZ
               </button>
             </div>
           </section>
@@ -2644,11 +3183,13 @@
             <!-- Markpoti Question Box -->
             <div class="mkp-line-row">
               <div class="mkp-hex-outer mkp-hex-border gold-glow">
-                <div class="mkp-hex-inner px-5 py-4 text-center">
-                  <div class="inline-block px-3 py-0.5 rounded-full bg-indigo-950/90 border border-amber-400/40 text-[10px] font-extrabold tracking-widest text-amber-300 uppercase mb-2.5">
-                    QUESTION ${ui.quizIndex + 1} • FOR ${stepPts.toLocaleString('en-IN')} PTS
+                <div class="mkp-hex-q-inner text-left">
+                  <div class="text-center mb-2.5">
+                    <div class="inline-block px-3 py-0.5 rounded-full bg-indigo-950/90 border border-amber-400/40 text-[10px] font-extrabold tracking-widest text-amber-300 uppercase">
+                      QUESTION ${ui.quizIndex + 1} • FOR ${stepPts.toLocaleString('en-IN')} PTS
+                    </div>
                   </div>
-                  <div class="text-base sm:text-lg font-extrabold text-white leading-snug">${esc(qObj.q)}</div>
+                  ${renderMarkpotiQuestionCardContent(qObj)}
                 </div>
               </div>
             </div>
@@ -3489,10 +4030,11 @@
           return `
             <div class="rounded-2xl border border-slate-200 p-3 mb-2.5 bg-slate-50/50">
               <div class="flex items-center justify-between gap-2 mb-2">
-                <div class="text-xs font-extrabold text-[#091530] flex items-center gap-1.5 min-w-0">
+                <div class="text-xs font-extrabold text-[#091530] flex items-center gap-1.5 min-w-0 flex-wrap">
                   <i data-lucide="folder" class="w-4 h-4 text-amber-500 shrink-0"></i>
                   <span class="truncate">${esc(sub.name)}</span>
-                  <span class="text-slate-400 font-semibold">(${directCount} direct MCQs)</span>
+                  <button type="button" data-cycle-sub-med="${sub.id}" title="Tap to switch Medium" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${ (sub.medium || 'Both') === 'Assamese' ? 'bg-amber-100 text-amber-900 border-amber-300' : (sub.medium || 'Both') === 'English' ? 'bg-blue-100 text-blue-900 border-blue-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' }">${esc(sub.medium || 'Both')} ↻</button>
+                  <span class="text-slate-400 font-semibold">(${directCount} direct)</span>
                 </div>
                 <button type="button" data-del-subject="${sub.id}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold shrink-0">Del</button>
               </div>
@@ -3520,9 +4062,19 @@
                 ${db.courses.map(c => `<option value="${c.id}" ${c.id === ui.adminSubjectCourseId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
               </select>
             </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Subject Name *</label>
-              <input id="admNewSubName" type="text" placeholder="e.g., Biology / English" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Subject Name *</label>
+                <input id="admNewSubName" type="text" placeholder="e.g., Biology / English" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Medium *</label>
+                <select id="admNewSubMedium" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                  <option value="Both">Both (English &amp; Assamese)</option>
+                  <option value="English">English Medium Only</option>
+                  <option value="Assamese">Assamese Medium Only</option>
+                </select>
+              </div>
             </div>
             <button type="button" id="saveSubjectBtn" class="w-full py-3 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs">+ Save Subject</button>
           </div>
@@ -3698,7 +4250,7 @@
       function renderAdminMcqsTab() {
         const course = db.courses.find(c => c.id === ui.adminMcqCourseId) || db.courses[0];
         if (course) ui.adminMcqCourseId = course.id;
-        const subjects = course?.subjects || [];
+        const subjects = (course?.subjects || []).filter(s => subjectMatchesMedium(s, ui.adminMcqMedium || 'all'));
         let sub = subjects.find(s => s.id === ui.adminMcqSubjectId) || subjects[0];
         if (sub) ui.adminMcqSubjectId = sub.id;
         const topics = sub?.topics || [];
@@ -3722,13 +4274,21 @@
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">2. Subject *</label>
+              <label class="block text-xs font-bold text-slate-700 mb-1">2. Medium Filter</label>
+              <select id="admMcqMedium" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="all" ${(ui.adminMcqMedium || 'all') === 'all' ? 'selected' : ''}>All Mediums</option>
+                <option value="English" ${ui.adminMcqMedium === 'English' ? 'selected' : ''}>English Medium</option>
+                <option value="Assamese" ${ui.adminMcqMedium === 'Assamese' ? 'selected' : ''}>Assamese Medium</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">3. Subject *</label>
               <select id="admMcqSubject" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                 ${subjects.map(s => `<option value="${s.id}" ${s.id === ui.adminMcqSubjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">3. Topic (Optional)</label>
+              <label class="block text-xs font-bold text-slate-700 mb-1">4. Topic (Optional)</label>
               <select id="admMcqTopic" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                 <option value="" ${ui.adminMcqTopicId === '' ? 'selected' : ''}>Direct under Subject (No Topic)</option>
                 ${topics.map(t => `<option value="${t.id}" ${t.id === ui.adminMcqTopicId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
@@ -3756,10 +4316,31 @@
                 <h3 class="text-xs font-extrabold uppercase tracking-wider text-[#091530]">${editMcq ? 'EDIT MCQ' : 'ADD SINGLE MCQ'}</h3>
                 ${editMcq ? `<button type="button" id="cancelEditMcqBtn" class="text-xs font-bold text-rose-600">Cancel</button>` : ''}
               </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Exam / Year Tag (Optional — Red on Yellow)</label>
+                  <input id="mcqTagInput" type="text" value="${esc(editMcq?.tag || '')}" placeholder="e.g., Pre Final 2025 Nagaon / HSLC 2026" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Image Link / URL (Optional — Pic-based)</label>
+                  <input id="mcqImgInput" type="url" value="${esc(editMcq?.imageUrl || '')}" placeholder="https://... (GitHub or Drive link)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                </div>
+              </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Question (English / অসমীয়া Unicode supported) *</label>
                 <textarea id="mcqQInput" rows="2" placeholder="Enter MCQ question..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${esc(editMcq?.q || '')}</textarea>
               </div>
+              <details class="rounded-2xl bg-slate-50 border border-slate-200 p-2.5" ${editMcq?.matchLeft?.length ? 'open' : ''}>
+                <summary class="text-xs font-extrabold text-[#091530] cursor-pointer">+ Matching Table (Optional — List I &amp; List II)</summary>
+                <div class="grid grid-cols-2 gap-1.5 mt-2">
+                  <div class="text-[10px] font-bold text-slate-500">List I (Left)</div>
+                  <div class="text-[10px] font-bold text-slate-500">List II (Right)</div>
+                  ${[0,1,2,3].map(ri => `
+                    <input id="mcqMatchL${ri}" type="text" value="${esc(editMcq?.matchLeft?.[ri] || '')}" placeholder="e.g. ${ri+1}. ..." class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" />
+                    <input id="mcqMatchR${ri}" type="text" value="${esc(editMcq?.matchRight?.[ri] || '')}" placeholder="e.g. ${['a','b','c','d'][ri]}. ..." class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" />
+                  `).join('')}
+                </div>
+              </details>
               <input id="mcqOpt0" type="text" value="${esc(editMcq?.options[0] || '')}" placeholder="Option A *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
               <input id="mcqOpt1" type="text" value="${esc(editMcq?.options[1] || '')}" placeholder="Option B *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
               <input id="mcqOpt2" type="text" value="${esc(editMcq?.options[2] || '')}" placeholder="Option C *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
@@ -4310,6 +4891,10 @@
               <label class="block text-xs font-bold text-slate-700 mb-1">Supabase Anon Public Key</label>
               <input id="setSupaKey" type="password" value="${esc(db.settings.supabaseAnonKey || '')}" placeholder="eyJhbGciOi..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono" />
             </div>
+            <div id="cloudSyncMetaLine" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600 flex items-center justify-between gap-2">
+              <span>Local: <strong>${db.mcqs.length} MCQs</strong> • <strong>${formatBytesMB(JSON.stringify(db))} MB</strong></span>
+              <span class="text-emerald-700 font-bold">Ready</span>
+            </div>
             <div class="grid grid-cols-2 gap-2">
               <button type="button" id="pushSupaBtn" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">Push to Cloud</button>
               <button type="button" id="pullSupaBtn" class="py-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-extrabold">Pull from Cloud</button>
@@ -4333,6 +4918,9 @@
       // 10. MASTER RENDER & EVENT BINDING
       // =========================================================
       function switchNav(tab) {
+        if (tab === 'markpoti' && ui.activeTab !== 'courses') {
+          ui.quizLockedCourseId = null;
+        }
         if (ui.activeTab === 'markpoti' && tab !== 'markpoti') {
           stopQuizTimer();
         }
@@ -4461,10 +5049,46 @@
         }
         const backPaidHome = document.getElementById('backToPaidHomeBtn');
         if (backPaidHome) {
-          backPaidHome.onclick = () => { playTone('click'); ui.activeMaterialFolder = null; ui.materialSubjectFilter = 'all'; render(); };
+          backPaidHome.onclick = () => { playTone('click'); ui.activeMaterialFolder = null; ui.materialSelectedSubject = null; ui.materialSelectedTopic = null; ui.materialSubjectFilter = 'all'; render(); };
+        }
+        const backMatSub = document.getElementById('backToMatSubjectsBtn');
+        if (backMatSub) {
+          backMatSub.onclick = () => { playTone('click'); ui.materialSelectedSubject = null; ui.materialSelectedTopic = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+        }
+        const backMatTop = document.getElementById('backToMatTopicsBtn');
+        if (backMatTop) {
+          backMatTop.onclick = () => { playTone('click'); ui.materialSelectedTopic = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
         }
         document.querySelectorAll('[data-open-folder]').forEach(btn => {
-          btn.onclick = () => { playTone('click'); ui.activeMaterialFolder = btn.dataset.openFolder; ui.materialSubjectFilter = 'all'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+          btn.onclick = () => { playTone('click'); ui.activeMaterialFolder = btn.dataset.openFolder; ui.materialSelectedSubject = null; ui.materialSelectedTopic = null; ui.materialSubjectFilter = 'all'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+        });
+        document.querySelectorAll('[data-mat-open-sub]').forEach(btn => {
+          btn.onclick = () => { playTone('click'); ui.materialSelectedSubject = btn.dataset.matOpenSub; ui.materialSelectedTopic = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+        });
+        document.querySelectorAll('[data-mat-open-topic]').forEach(btn => {
+          btn.onclick = () => { playTone('click'); ui.materialSelectedTopic = btn.dataset.matOpenTopic; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+        });
+        const backLockedMkp = document.getElementById('backFromLockedMarkpotiBtn');
+        if (backLockedMkp) {
+          backLockedMkp.onclick = () => {
+            playTone('click');
+            const backCid = ui.quizLockedCourseId;
+            ui.quizLockedCourseId = null;
+            ui.activePaidCourseId = backCid;
+            switchNav('courses');
+          };
+        }
+        document.querySelectorAll('[data-pick-medium]').forEach(btn => {
+          btn.onclick = () => {
+            playTone('click');
+            ui.quizMedium = btn.dataset.pickMedium;
+            ui.quizSubjectId = 'all';
+            ui.quizTopicId = 'all';
+            render();
+          };
+        });
+        document.querySelectorAll('[data-zoom-img]').forEach(el => {
+          el.onclick = () => openImageZoomModal(el.dataset.zoomImg);
         });
         document.querySelectorAll('[data-paid-sub]').forEach(btn => {
           btn.onclick = () => { ui.paidSubjectFilter = btn.dataset.paidSub; render(); };
@@ -4608,6 +5232,7 @@
         if (paidPlayMkp) {
           paidPlayMkp.onclick = () => {
             ui.quizCourseId = ui.activePaidCourseId;
+            ui.quizLockedCourseId = ui.activePaidCourseId;
             ui.quizSubjectId = 'all';
             ui.quizTopicId = 'all';
             ui.quizPhase = 'setup';
@@ -5372,7 +5997,8 @@
             const sName = document.getElementById('admNewSubName').value.trim();
             const c = db.courses.find(x => x.id === ui.adminSubjectCourseId);
             if (!sName || !c) { showToast('Enter a Subject Name', 'alert-circle'); return; }
-            c.subjects.push({ id: uid('s'), name: sName, topics: [] });
+            const sMed = document.getElementById('admNewSubMedium')?.value || 'Both';
+            c.subjects.push({ id: uid('s'), name: sName, medium: sMed, topics: [] });
             saveState();
             showToast('Subject added!');
             render();
@@ -5392,6 +6018,19 @@
             render();
           };
         }
+        document.querySelectorAll('[data-cycle-sub-med]').forEach(btn => {
+          btn.onclick = () => {
+            const c = db.courses.find(x => x.id === ui.adminSubjectCourseId);
+            const s = c?.subjects.find(x => x.id === btn.dataset.cycleSubMed);
+            if (!s) return;
+            const order = ['Both', 'English', 'Assamese'];
+            const next = order[(order.indexOf(s.medium || 'Both') + 1) % order.length];
+            s.medium = next;
+            saveState();
+            showToast(`${s.name} set to ${next} Medium`);
+            render();
+          };
+        });
         document.querySelectorAll('[data-del-subject]').forEach(btn => {
           btn.onclick = () => {
             const c = db.courses.find(x => x.id === ui.adminSubjectCourseId);
@@ -5420,6 +6059,15 @@
         // Admin -> MCQs
         const amc = document.getElementById('admMcqCourse');
         if (amc) amc.onchange = (e) => { ui.adminMcqCourseId = e.target.value; ui.adminMcqSubjectId = db.courses.find(c => c.id === e.target.value)?.subjects[0]?.id || ''; ui.adminMcqTopicId = ''; render(); };
+        const amm = document.getElementById('admMcqMedium');
+        if (amm) amm.onchange = (e) => {
+          ui.adminMcqMedium = e.target.value;
+          const curCourse = db.courses.find(c => c.id === ui.adminMcqCourseId);
+          const firstMatch = (curCourse?.subjects || []).find(s => subjectMatchesMedium(s, ui.adminMcqMedium));
+          ui.adminMcqSubjectId = firstMatch?.id || '';
+          ui.adminMcqTopicId = '';
+          render();
+        };
         const ams = document.getElementById('admMcqSubject');
         if (ams) ams.onchange = (e) => { ui.adminMcqSubjectId = e.target.value; ui.adminMcqTopicId = ''; render(); };
         const amt = document.getElementById('admMcqTopic');
@@ -5453,13 +6101,25 @@
             const difficulty = document.getElementById('mcqDiffSelect')?.value || 'Medium';
             const active = document.getElementById('mcqActiveCheck')?.checked !== false;
             if (!q || options.some(o => !o)) { showToast('Fill question and all 4 options', 'alert-circle'); return; }
+            const tag = (document.getElementById('mcqTagInput')?.value || '').trim();
+            const imageUrl = (document.getElementById('mcqImgInput')?.value || '').trim();
+            const matchLeft = [0,1,2,3].map(i => (document.getElementById('mcqMatchL' + i)?.value || '').trim()).filter(Boolean);
+            const matchRight = [0,1,2,3].map(i => (document.getElementById('mcqMatchR' + i)?.value || '').trim()).filter(Boolean);
+            const extra = {};
+            if (tag) extra.tag = tag;
+            if (imageUrl) extra.imageUrl = imageUrl;
+            if (matchLeft.length || matchRight.length) { extra.matchLeft = matchLeft; extra.matchRight = matchRight; }
             if (ui.editingMcqId) {
               const m = db.mcqs.find(x => x.id === ui.editingMcqId);
-              if (m) Object.assign(m, { q, options, ans, difficulty, active, topicId: ui.adminMcqTopicId });
+              if (m) {
+                Object.assign(m, { q, options, ans, difficulty, active, topicId: ui.adminMcqTopicId, tag, imageUrl });
+                if (matchLeft.length || matchRight.length) { m.matchLeft = matchLeft; m.matchRight = matchRight; }
+                else { delete m.matchLeft; delete m.matchRight; }
+              }
               ui.editingMcqId = null;
               showToast('MCQ updated!');
             } else {
-              db.mcqs.unshift({ id: uid('m'), courseId: ui.adminMcqCourseId, subjectId: ui.adminMcqSubjectId, topicId: ui.adminMcqTopicId, q, options, ans, difficulty, active });
+              db.mcqs.unshift({ id: uid('m'), courseId: ui.adminMcqCourseId, subjectId: ui.adminMcqSubjectId, topicId: ui.adminMcqTopicId, q, options, ans, difficulty, active, ...extra });
               showToast('MCQ saved to Markpoti bank!');
             }
             saveState();
@@ -5488,7 +6148,7 @@
               let added = 0;
               arr.forEach(item => {
                 if (item.q && Array.isArray(item.options) && item.options.length === 4) {
-                  db.mcqs.unshift({
+                  const rec = {
                     id: uid('m'),
                     courseId: ui.adminMcqCourseId,
                     subjectId: ui.adminMcqSubjectId,
@@ -5496,7 +6156,12 @@
                     q: String(item.q),
                     options: item.options.map(String),
                     ans: Number(item.ans || 0)
-                  });
+                  };
+                  if (item.tag) rec.tag = String(item.tag).trim();
+                  if (item.imageUrl) rec.imageUrl = String(item.imageUrl).trim();
+                  if (Array.isArray(item.matchLeft)) rec.matchLeft = item.matchLeft.map(String);
+                  if (Array.isArray(item.matchRight)) rec.matchRight = item.matchRight.map(String);
+                  db.mcqs.unshift(rec);
                   added++;
                 }
               });

@@ -16,8 +16,8 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-      anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -2178,62 +2178,51 @@
 
       function renderCoursesView() {
         if (ui.activePaidCourseId) return renderPaidCoursePage(ui.activePaidCourseId);
-        const unlockedCount = db.courses.filter(c => isCourseUnlockedActive(c.id)).length;
-        const totalCourses = db.courses.length;
 
         const hero = `
-          <section class="rounded-3xl bg-gradient-to-br from-[#0e2048] to-[#08132d] text-white p-5 shadow-lg border border-white/10 mb-4 animate-in">
-            <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
-              <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-xs font-extrabold shadow-sm">
-                <i data-lucide="book-open" class="w-4 h-4"></i>
-                Free Study Access
-              </span>
-            </div>
-            <h2 class="text-xl font-extrabold tracking-tight">Aafano Guide Courses</h2>
-            <p class="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
-              Open any course directly for bilingual notes, video classes, <strong class="text-white">Markpoti MCQ Quiz</strong>, and scheduled <strong class="text-white">Mock Tests</strong>.
-            </p>
+          <section class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-5 shadow-lg border border-white/10 mb-4 animate-in">
+            <span class="inline-block px-3 py-1 rounded-full bg-[#f5b81b] text-[#091530] text-[10px] font-black uppercase tracking-wider">AAFANO GUIDE</span>
+            <h2 class="text-xl font-black tracking-tight mt-2.5 leading-snug">Choose Your Exam</h2>
           </section>
         `;
 
+        const gradients = [
+          'from-[#1D4ED8] to-[#3B82F6] shadow-blue-500/25',
+          'from-[#047857] to-[#10B981] shadow-emerald-500/25',
+          'from-[#C2410C] to-[#F59E0B] shadow-amber-500/25',
+          'from-[#9F1239] to-[#E11D48] shadow-rose-500/25',
+          'from-[#3730A3] to-[#6366F1] shadow-indigo-500/25',
+          'from-[#0F766E] to-[#14B8A6] shadow-teal-500/25'
+        ];
+        const courseIcons = ['stethoscope', 'book-open', 'shield', 'graduation-cap', 'heart-pulse', 'award'];
+
         const cards = db.courses.map((course, idx) => {
-          const isUnlocked = isCourseUnlockedActive(course.id);
-          const { subjectCount, mcqCount } = getCourseStats(course);
-          const subjectPills = course.subjects.slice(0, 4).map(s =>
-            `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold">${esc(s.name)}</span>`
-          ).join('');
-
+          const grad = gradients[idx % gradients.length];
+          const icon = courseIcons[idx % courseIcons.length];
           return `
-            <article class="rounded-3xl bg-white p-4 sm:p-5 shadow-sm border border-slate-200/80 mb-4 animate-in">
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="w-7 h-7 rounded-full bg-[#091530] text-[#f5b81b] text-xs font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
-                    <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[10px] font-extrabold uppercase tracking-wide">${esc(course.badge)}</span>
-                  </div>
-                </div>
+            <button type="button" data-action="unlock-course" data-id="${course.id}" class="text-left rounded-3xl bg-gradient-to-br ${grad} text-white p-4 min-h-[152px] shadow-lg flex flex-col justify-between transition active:scale-[0.98] hover:brightness-105 animate-in">
+              <div class="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
+                <i data-lucide="${icon}" class="w-5 h-5 text-white"></i>
               </div>
-
-              <h3 class="text-lg font-extrabold text-[#091530] mt-3 leading-snug">${esc(course.name)}</h3>
-              <p class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">${esc(course.description)}</p>
-
-              <div class="flex items-center gap-3 mt-3 text-xs font-bold text-slate-700">
-                <span class="inline-flex items-center gap-1.5"><i data-lucide="book-open" class="w-4 h-4 text-amber-500"></i> ${subjectCount} Subjects</span>
+              <div class="mt-3">
+                <div class="text-[15px] font-black leading-snug line-clamp-2">${esc(course.name)}</div>
+                <span class="mt-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-sm text-[11px] font-extrabold text-white">
+                  Open <i data-lucide="arrow-right" class="w-3 h-3"></i>
+                </span>
               </div>
-
-              <div class="flex flex-wrap gap-1.5 mt-2.5">${subjectPills}</div>
-
-              <div class="mt-4">
-                <button type="button" data-action="unlock-course" data-id="${course.id}" class="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-[#091530] hover:bg-[#112554] text-[#f5b81b] text-sm font-extrabold shadow-sm transition">
-                  <span>Open Course</span>
-                  <i data-lucide="arrow-right" class="w-4 h-4 shrink-0"></i>
-                </button>
-              </div>
-            </article>
+            </button>
           `;
         }).join('');
 
-        return hero + cards;
+        return `
+          ${hero}
+          <div class="mb-4">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1 mb-2.5">Courses</div>
+            <div class="grid grid-cols-2 gap-3">
+              ${cards || '<div class="col-span-2 rounded-2xl bg-white border border-slate-200 p-5 text-center text-xs font-bold text-slate-500">No courses added yet.</div>'}
+            </div>
+          </div>
+        `;
       }
 
       function openVaultModal(courseId) {

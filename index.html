@@ -16,8 +16,8 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-       anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -878,6 +878,7 @@
             if (Array.isArray(remote.courses)) db.courses = remote.courses;
             if (Array.isArray(remote.mcqs)) db.mcqs = remote.mcqs;
             if (Array.isArray(remote.studyMaterials)) db.studyMaterials = remote.studyMaterials;
+        if (Array.isArray(remote.mockTests)) db.mockTests = remote.mockTests;
             if (Array.isArray(remote.ebooks)) db.ebooks = remote.ebooks;
             if (remote.markpotiConfig) db.markpotiConfig = { ...db.markpotiConfig, ...remote.markpotiConfig };
             if (remote.markpotiSubscriptions) db.markpotiSubscriptions = remote.markpotiSubscriptions;
@@ -917,6 +918,7 @@
       let db = loadState();
       if (!db.demoAttempts) db.demoAttempts = {};
       if (!Array.isArray(db.studyMaterials)) db.studyMaterials = createDefaultData().studyMaterials;
+        if (!Array.isArray(db.mockTests)) db.mockTests = [];
       if (!Array.isArray(db.students)) db.students = createDefaultData().students;
       if (!Array.isArray(db.payments)) db.payments = createDefaultData().payments;
       if (!Array.isArray(db.adminAuditLog)) db.adminAuditLog = createDefaultData().adminAuditLog;
@@ -941,6 +943,14 @@
         activeTab: 'courses', // 'courses' | 'markpoti' | 'admin'
         activePaidCourseId: null, // when set on 'courses' tab, renders full-screen Paid Course Classroom page
         activeMaterialFolder: null, // 'mcq_notes' | 'mcq_pdf' | 'video_class' | 'live_class' | 'mock_test' | null
+        activeCourseSubjectId: null,
+        showMockSchedule: false,
+        activeMockExamId: null,
+        activeMockResultId: null,
+        mockExamIdx: 0,
+        mockExamAnswers: {},
+        mockExamPaletteOpen: false,
+        mockExamOrder: [],
         materialSubjectFilter: 'all',
         materialSelectedSubject: null,
         materialSelectedTopic: null,
@@ -1896,57 +1906,78 @@
         }
 
         // Paid Course Home: ONLY 2 Clean Options (Play Markpoti locked to this course + 5 Study Material Folders)
+        // ---- 2-Step Course Home: Colorful Stylish Gradient 2x2 Subject Grid + Mock Test Schedule / Exam ----
+        if (ui.activeMockExamId) {
+          return renderMockExamScreen(course);
+        }
+        if (ui.activeMockResultId) {
+          return renderMockResultScreen(course);
+        }
+        if (ui.showMockSchedule) {
+          return renderMockScheduleScreen(course);
+        }
+        if (ui.activeCourseSubjectId) {
+          const subObj = (course.subjects || []).find(s => s.id === ui.activeCourseSubjectId);
+          if (subObj) {
+            return renderSubjectMaterialsGrid(course, subObj, publishedCourseMats);
+          }
+          ui.activeCourseSubjectId = null;
+        }
+
+        const gradients = [
+          'from-[#1D4ED8] to-[#3B82F6] shadow-blue-500/25',
+          'from-[#047857] to-[#10B981] shadow-emerald-500/25',
+          'from-[#C2410C] to-[#F59E0B] shadow-amber-500/25',
+          'from-[#9F1239] to-[#E11D48] shadow-rose-500/25',
+          'from-[#3730A3] to-[#6366F1] shadow-indigo-500/25',
+          'from-[#0F766E] to-[#14B8A6] shadow-teal-500/25'
+        ];
+        const subIcons = ['book-open', 'flask-conical', 'calculator', 'heart-pulse', 'globe', 'layers'];
+        const subjectTiles = (course.subjects || []).map((s, idx) => `
+          <button type="button" data-open-course-subject="${s.id}" class="text-left rounded-3xl bg-gradient-to-br ${gradients[idx % gradients.length]} text-white p-4 min-h-[118px] shadow-lg flex flex-col justify-between transition active:scale-[0.98] hover:brightness-105">
+            <div class="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+              <i data-lucide="${subIcons[idx % subIcons.length]}" class="w-5 h-5 text-white"></i>
+            </div>
+            <div class="text-sm font-black leading-snug mt-3">${esc(s.name)}</div>
+          </button>
+        `).join('');
+
         return `
           <section class="space-y-4 animate-in">
-            <div class="flex items-center justify-between gap-2">
-              <button type="button" id="backToCoursesBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
-                <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Courses
-              </button>
-              <span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-extrabold">
-                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> PAID ACTIVE
-              </span>
-            </div>
-
-            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-5 shadow-xl border border-amber-400/40">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-[#f5b81b] text-[10px] font-extrabold uppercase tracking-wider">${esc(course.badge)}</span>
-                <span class="text-[11px] text-emerald-300 font-bold">Valid till ${esc(unlockInfo.expiry)}</span>
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-5 shadow-xl border border-amber-400/35">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#f5b81b] text-[#091530] text-[10px] font-extrabold uppercase tracking-wider">${esc(course.badge)}</span>
+                  <h2 class="text-xl font-black mt-2 leading-snug">${esc(course.name)}</h2>
+                </div>
+                <button type="button" id="backToCoursesBtn" aria-label="Close" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 transition">
+                  <i data-lucide="x" class="w-5 h-5 text-white"></i>
+                </button>
               </div>
-              <h2 class="text-xl font-black mt-2.5 leading-snug">${esc(course.name)}</h2>
-              <p class="text-xs text-slate-300 mt-1">1. Play Markpoti (This Course Only) • 2. Course Materials</p>
-
-              <button type="button" id="paidPagePlayMarkpotiBtn" class="mt-4 w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] hover:brightness-105 text-[#091530] font-black text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition">
+              <button type="button" id="paidPagePlayMarkpotiBtn" class="mt-4 w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] hover:brightness-105 text-[#091530] font-black text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition">
                 <i data-lucide="crown" class="w-5 h-5"></i>
-                <span>PLAY MARKPOTI</span>
+                <span>Start Markpoti MCQ Quiz</span>
               </button>
             </div>
 
-            <div class="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
-              <div class="flex items-center justify-between px-0.5">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Course Materials</h3>
-                <span class="text-[11px] font-bold text-emerald-700">Subject → Topic wise</span>
+            <div>
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1 mb-2.5">Subjects</div>
+              <div class="grid grid-cols-2 gap-3">
+                ${subjectTiles || '<div class="col-span-2 rounded-2xl bg-white border border-slate-200 p-4 text-xs text-slate-500 text-center">Subjects coming soon.</div>'}
               </div>
+            </div>
 
-              ${MATERIAL_FOLDERS.map(f => {
-                const cnt = publishedCourseMats.filter(m => m.folder === f.id).length;
-                return `
-                  <button type="button" data-open-folder="${f.id}" class="w-full text-left rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 p-3.5 flex items-center justify-between gap-3 transition group">
-                    <div class="flex items-center gap-3 min-w-0">
-                      <div class="w-10 h-10 rounded-2xl ${f.bg} ${f.text} flex items-center justify-center shrink-0 font-black text-sm">
-                        <i data-lucide="${f.icon}" class="w-5 h-5"></i>
-                      </div>
-                      <div class="min-w-0">
-                        <div class="text-sm font-extrabold text-[#091530] leading-tight">${f.num}. ${esc(f.name)}</div>
-                        <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">${esc(f.sub)}</div>
-                      </div>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      <span class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-extrabold text-[#091530]">${cnt}</span>
-                      <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-[#091530]"></i>
-                    </div>
-                  </button>
-                `;
-              }).join('')}
+            <div class="rounded-3xl bg-[#091530] text-white p-4 shadow-lg border border-amber-400/25 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-2xl bg-white/10 flex items-center justify-center shrink-0">
+                  <i data-lucide="clipboard-check" class="w-5 h-5 text-[#f5b81b]"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-sm font-black leading-tight">Mock Test</div>
+                  <div class="text-[11px] text-amber-300/90 mt-0.5">Twice a Week Exam Schedule</div>
+                </div>
+              </div>
+              <button type="button" id="openMockScheduleBtn" class="shrink-0 px-4 py-2.5 rounded-xl bg-[#f5b81b] hover:brightness-105 text-[#091530] text-xs font-black transition">View Tests</button>
             </div>
           </section>
         `;
@@ -2154,16 +2185,13 @@
           <section class="rounded-3xl bg-gradient-to-br from-[#0e2048] to-[#08132d] text-white p-5 shadow-lg border border-white/10 mb-4 animate-in">
             <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
               <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-xs font-extrabold shadow-sm">
-                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                2027 Admissions Open
-              </span>
-              <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 text-amber-300 text-xs font-bold border border-white/10">
-                ${unlockedCount}/${totalCourses} Unlocked
+                <i data-lucide="book-open" class="w-4 h-4"></i>
+                Free Study Access
               </span>
             </div>
-            <h2 class="text-xl font-extrabold tracking-tight">Aafano Guide Paid Courses</h2>
+            <h2 class="text-xl font-extrabold tracking-tight">Aafano Guide Courses</h2>
             <p class="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
-              Enroll directly via <strong class="text-white">Pay Now</strong> or <strong class="text-white">WhatsApp</strong>, receive your personalized access code, and unlock your Paid Classroom (Notes, Video Classes, Markpoti Quiz &amp; Mock Tests).
+              Open any course directly for bilingual notes, video classes, <strong class="text-white">Markpoti MCQ Quiz</strong>, and scheduled <strong class="text-white">Mock Tests</strong>.
             </p>
           </section>
         `;
@@ -2183,16 +2211,6 @@
                     <span class="w-7 h-7 rounded-full bg-[#091530] text-[#f5b81b] text-xs font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
                     <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[10px] font-extrabold uppercase tracking-wide">${esc(course.badge)}</span>
                   </div>
-                  <div class="mt-2">
-                    ${isUnlocked
-                      ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold uppercase"><i data-lucide="unlock" class="w-3 h-3"></i> UNLOCKED</span>`
-                      : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold uppercase"><i data-lucide="lock" class="w-3 h-3"></i> LOCKED</span>`
-                    }
-                  </div>
-                </div>
-                <div class="shrink-0 rounded-2xl bg-amber-50/80 border border-amber-200 px-3.5 py-2 text-center min-w-[84px]">
-                  <div class="text-lg font-black text-[#091530] leading-none">${esc(course.fee)}</div>
-                  <div class="text-[10px] font-bold text-amber-800 mt-1">Batch Fee</div>
                 </div>
               </div>
 
@@ -2201,32 +2219,15 @@
 
               <div class="flex items-center gap-3 mt-3 text-xs font-bold text-slate-700">
                 <span class="inline-flex items-center gap-1.5"><i data-lucide="book-open" class="w-4 h-4 text-amber-500"></i> ${subjectCount} Subjects</span>
-                <span class="text-slate-300">•</span>
-                <span class="inline-flex items-center gap-1.5"><i data-lucide="help-circle" class="w-4 h-4 text-amber-500"></i> ${mcqCount} MCQs</span>
               </div>
 
               <div class="flex flex-wrap gap-1.5 mt-2.5">${subjectPills}</div>
 
-              <div class="grid grid-cols-2 gap-2.5 mt-4">
-                ${db.settings.playStoreMode ? `
-                  <button type="button" data-action="unlock-course" data-id="${course.id}" class="col-span-2 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-[#091530] hover:bg-[#112554] text-[#f5b81b] text-xs font-extrabold transition">
-                    <i data-lucide="${isUnlocked ? 'shield-check' : 'key-round'}" class="w-4 h-4 shrink-0"></i>
-                    <span>${isUnlocked ? 'Open Enrolled Paid Classroom' : 'Unlock Course with Access Code'}</span>
-                  </button>
-                ` : `
-                  <button type="button" data-action="pay-now" data-id="${course.id}" class="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-[#091530] hover:bg-[#112554] text-white text-xs font-extrabold transition">
-                    <i data-lucide="credit-card" class="w-4 h-4 text-[#f5b81b] shrink-0"></i>
-                    <span>Pay Now</span>
-                  </button>
-                  <button type="button" data-action="whatsapp-enroll" data-id="${course.id}" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-[#16c15b] hover:bg-[#12a84e] text-white text-xs font-extrabold transition">
-                    <i data-lucide="message-circle" class="w-4 h-4 shrink-0"></i>
-                    <span class="leading-tight text-left">Enroll via<br/>WhatsApp</span>
-                  </button>
-                  <button type="button" data-action="unlock-course" data-id="${course.id}" class="col-span-2 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl ${isUnlocked ? 'bg-emerald-50 border border-emerald-300 text-emerald-800' : 'bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100'} text-xs font-extrabold transition">
-                    <i data-lucide="${isUnlocked ? 'shield-check' : 'key-round'}" class="w-4 h-4 shrink-0 ${isUnlocked ? 'text-emerald-600' : 'text-amber-600'}"></i>
-                    <span>${isUnlocked ? 'Open Paid Classroom (Unlocked)' : 'Already Paid? Unlock Course'}</span>
-                  </button>
-                `}
+              <div class="mt-4">
+                <button type="button" data-action="unlock-course" data-id="${course.id}" class="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-[#091530] hover:bg-[#112554] text-[#f5b81b] text-sm font-extrabold shadow-sm transition">
+                  <span>Open Course</span>
+                  <i data-lucide="arrow-right" class="w-4 h-4 shrink-0"></i>
+                </button>
               </div>
             </article>
           `;
@@ -2300,7 +2301,7 @@
                 </span>
                 ${mats.mcqPdfLink
                   ? `<a href="${esc(mats.mcqPdfLink)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold">Open PDF</a>`
-                  : `<span class="text-[11px] font-semibold text-slate-400">Add link in Admin</span>`
+                  : `<span class="text-[11px] font-semibold text-slate-400">Coming soon</span>`
                 }
               </div>
 
@@ -2313,7 +2314,7 @@
                 </span>
                 ${mats.recordedVideoLink
                   ? `<a href="${esc(mats.recordedVideoLink)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-extrabold">Watch</a>`
-                  : `<span class="text-[11px] font-semibold text-slate-400">Add link in Admin</span>`
+                  : `<span class="text-[11px] font-semibold text-slate-400">Coming soon</span>`
                 }
               </div>
 
@@ -2600,6 +2601,342 @@
         return Array.isArray(db.markpotiConfig.freeMcqIds) && db.markpotiConfig.freeMcqIds.includes(mcqId);
       }
 
+      function getDailyMarkpotiRounds() {
+        const key = 'aafano_daily_rounds_v1';
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        try {
+          const obj = JSON.parse(localStorage.getItem(key) || '{}');
+          if (obj.date === today) return { date: today, count: Number(obj.count || 0) };
+        } catch (e) {}
+        return { date: today, count: 0 };
+      }
+
+      function incrementDailyMarkpotiRounds() {
+        const d = getDailyMarkpotiRounds();
+        d.count += 1;
+        try { localStorage.setItem('aafano_daily_rounds_v1', JSON.stringify(d)); } catch (e) {}
+      }
+
+      function getAnonMockDeviceId() {
+        const key = 'aafano_mock_device_id';
+        try {
+          let id = localStorage.getItem(key);
+          if (!id) {
+            id = 'dev_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
+            localStorage.setItem(key, id);
+          }
+          return id;
+        } catch (e) {
+          return 'dev_tmp_' + Math.random().toString(36).slice(2);
+        }
+      }
+
+      function getMockAttemptMap() {
+        try { return JSON.parse(localStorage.getItem('aafano_mock_attempts_v1') || '{}'); } catch (e) { return {}; }
+      }
+
+      function saveMockAttemptMap(map) {
+        try { localStorage.setItem('aafano_mock_attempts_v1', JSON.stringify(map)); } catch (e) {}
+      }
+
+      function parseIstDateTime(dateStr, timeStr) {
+        if (!dateStr || !timeStr) return 0;
+        const ts = Date.parse(`${dateStr}T${timeStr}:00+05:30`);
+        return Number.isNaN(ts) ? 0 : ts;
+      }
+
+      function formatIstDisplayTime(timeStr) {
+        if (!timeStr) return '';
+        const [hh, mm] = String(timeStr).split(':').map(Number);
+        if (Number.isNaN(hh)) return timeStr;
+        const ampm = hh >= 12 ? 'PM' : 'AM';
+        const h12 = hh % 12 === 0 ? 12 : hh % 12;
+        return `${h12}:${String(mm || 0).padStart(2, '0')} ${ampm}`;
+      }
+
+      function getMockTestStatus(test) {
+        const now = Date.now();
+        const startMs = parseIstDateTime(test.date, test.startTime);
+        const endMs = parseIstDateTime(test.date, test.endTime);
+        if (!startMs || now < startMs) return 'upcoming';
+        if (endMs && now >= endMs) return 'ended';
+        return 'active';
+      }
+
+      function renderSubjectMaterialsGrid(course, subObj, publishedCourseMats) {
+        const subItems = publishedCourseMats.filter(m =>
+          (m.subjectId && m.subjectId === subObj.id) ||
+          (m.subject && m.subject.trim().toLowerCase() === subObj.name.trim().toLowerCase())
+        );
+        const tiles = [
+          { folder: 'mcq_notes', title: 'MCQ Notes', icon: 'file-text', grad: 'from-[#1D4ED8] to-[#2563EB]', btn: 'Open', btnCls: 'bg-white text-[#1D4ED8]' },
+          { folder: 'mcq_pdf', title: 'MCQ PDF', icon: 'file-down', grad: 'from-[#9F1239] to-[#E11D48]', btn: 'Open PDF', btnCls: 'bg-white text-[#9F1239]' },
+          { folder: 'video_class', title: 'Recorded Video', icon: 'play-circle', grad: 'from-[#3730A3] to-[#6366F1]', btn: 'Watch', btnCls: 'bg-[#f5b81b] text-[#091530]' },
+          { folder: 'live_class', title: 'Live Video', icon: 'radio', grad: 'from-[#B45309] to-[#F59E0B]', btn: 'Join Live', btnCls: 'bg-[#091530] text-[#f5b81b]' }
+        ];
+        const cardsHtml = tiles.map(t => {
+          const items = subItems.filter(m => m.folder === t.folder);
+          const hasContent = items.length > 0;
+          return `
+            <div class="rounded-3xl bg-gradient-to-br ${t.grad} text-white p-4 min-h-[146px] shadow-lg flex flex-col justify-between">
+              <div>
+                <div class="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                  <i data-lucide="${t.icon}" class="w-5 h-5 text-white"></i>
+                </div>
+                <div class="text-sm font-black mt-3 leading-snug">${t.title}</div>
+              </div>
+              ${hasContent
+                ? `<button type="button" data-open-subject-mat="${t.folder}" data-subject-name="${esc(subObj.name)}" class="mt-3 w-full py-2 px-3 rounded-full ${t.btnCls} text-[11px] font-black shadow-sm transition active:scale-95">${t.btn}</button>`
+                : `<div class="mt-3 w-full py-2 px-3 rounded-full bg-white/20 text-white/90 text-[11px] font-bold text-center backdrop-blur-sm">Coming soon</div>`
+              }
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <section class="space-y-4 animate-in">
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 flex items-center gap-3">
+              <button type="button" id="backToCourseSubjectsBtn" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 transition">
+                <i data-lucide="arrow-left" class="w-5 h-5 text-white"></i>
+              </button>
+              <div class="min-w-0">
+                <div class="inline-block px-2 py-0.5 rounded-full bg-[#f5b81b] text-[#091530] text-[9px] font-extrabold uppercase tracking-wider truncate max-w-full">${esc(course.name)}</div>
+                <h2 class="text-lg font-black leading-tight mt-1 truncate">${esc(subObj.name)}</h2>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1 mb-2.5">Study Materials</div>
+              <div class="grid grid-cols-2 gap-3">${cardsHtml}</div>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderMockScheduleScreen(course) {
+        const tests = (db.mockTests || []).filter(t => t.courseId === course.id)
+          .sort((a, b) => Number(a.serialNo || 0) - Number(b.serialNo || 0));
+        const attempts = getMockAttemptMap();
+
+        const rows = tests.map(t => {
+          const status = getMockTestStatus(t);
+          const attempt = attempts[t.id];
+          const badge = status === 'active'
+            ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase">Active</span>`
+            : status === 'ended'
+              ? `<span class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-extrabold uppercase">Ended</span>`
+              : `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold uppercase">Not Active</span>`;
+
+          let actionHtml = '';
+          if (status === 'active') {
+            if (attempt) {
+              actionHtml = `<div class="mt-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold text-center">Submitted! Score &amp; Rank will unlock at ${esc(formatIstDisplayTime(t.endTime))}.</div>`;
+            } else {
+              actionHtml = `<button type="button" data-start-mock="${t.id}" class="mt-3 w-full py-2.5 rounded-xl bg-[#f5b81b] text-[#091530] text-xs font-black transition hover:brightness-105">Start Exam</button>`;
+            }
+          } else if (status === 'ended') {
+            if (attempt) {
+              actionHtml = `<button type="button" data-view-mock-result="${t.id}" class="mt-3 w-full py-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black transition hover:bg-[#112554]">View Result</button>`;
+            } else {
+              actionHtml = `<div class="mt-3 text-[11px] font-bold text-slate-400 text-center">Exam ended</div>`;
+            }
+          } else {
+            actionHtml = `<button type="button" disabled class="mt-3 w-full py-2.5 rounded-xl bg-slate-100 text-slate-400 text-xs font-bold cursor-not-allowed">Starts ${esc(t.date)} • ${esc(formatIstDisplayTime(t.startTime))}</button>`;
+          }
+
+          return `
+            <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2.5 py-1 rounded-lg bg-[#091530] text-[#f5b81b] text-[11px] font-black">#${esc(t.serialNo || 1)}</span>
+                ${badge}
+              </div>
+              <div class="mt-2.5 grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+                <div><span class="font-bold text-[#091530]">Date:</span> ${esc(t.date || 'TBA')}</div>
+                <div><span class="font-bold text-[#091530]">Marks:</span> ${esc(t.totalMarks || 0)}</div>
+                <div class="col-span-2"><span class="font-bold text-[#091530]">Time:</span> ${esc(formatIstDisplayTime(t.startTime))} – ${esc(formatIstDisplayTime(t.endTime))} IST</div>
+                <div class="col-span-2"><span class="font-bold text-[#091530]">Subjects:</span> ${esc(t.subjectsCovered || 'All Subjects')}</div>
+              </div>
+              ${actionHtml}
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <section class="space-y-4 animate-in">
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 flex items-center gap-3">
+              <button type="button" id="backFromMockScheduleBtn" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">
+                <i data-lucide="arrow-left" class="w-5 h-5 text-white"></i>
+              </button>
+              <div class="min-w-0">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">${esc(course.name)}</div>
+                <h2 class="text-lg font-black leading-tight">Mock Test Schedule</h2>
+              </div>
+            </div>
+            <div class="space-y-3">
+              ${rows || '<div class="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500 font-semibold">No mock tests scheduled yet. Check back soon!</div>'}
+            </div>
+          </section>
+        `;
+      }
+
+      function renderMockExamScreen(course) {
+        const test = (db.mockTests || []).find(t => t.id === ui.activeMockExamId);
+        if (!test) { ui.activeMockExamId = null; return renderMockScheduleScreen(course); }
+        const qList = ui.mockExamOrder || [];
+        const totalQ = qList.length;
+        if (!totalQ) {
+          return `<div class="rounded-2xl bg-white p-6 text-center text-sm font-bold text-slate-600">No questions uploaded for this mock test yet.<br/><button type="button" id="backFromMockExamBtn" class="mt-3 px-4 py-2 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-bold">Back</button></div>`;
+        }
+        const curIdx = Math.min(Math.max(0, ui.mockExamIdx), totalQ - 1);
+        const qObj = qList[curIdx];
+        const chosen = ui.mockExamAnswers[qObj._origIdx];
+        const endMs = parseIstDateTime(test.date, test.endTime);
+        const remSec = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+        const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+        const ss = String(remSec % 60).padStart(2, '0');
+        const pct = Math.round(((curIdx + 1) / totalQ) * 100);
+        const letters = ['A', 'B', 'C', 'D'];
+
+        return `
+          <section class="rounded-3xl bg-white border border-slate-200 shadow-xl overflow-hidden animate-in">
+            <div class="bg-[#091530] text-white px-4 py-3 flex items-center justify-between gap-2">
+              <div class="text-sm font-black">Q ${curIdx + 1} / ${totalQ}</div>
+              <div id="mockTimerBadge" class="px-3 py-1 rounded-full bg-[#f5b81b] text-[#091530] text-xs font-black">${mm}:${ss}</div>
+            </div>
+            <div class="p-4 space-y-4">
+              <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full bg-[#f5b81b] transition-all" style="width:${pct}%"></div>
+              </div>
+              ${qObj.imageUrl ? `<img src="${esc(qObj.imageUrl)}" alt="Question Diagram" class="w-full max-h-60 object-contain rounded-2xl border border-slate-200 bg-slate-50" />` : ''}
+              <div class="text-sm sm:text-base font-extrabold text-[#091530] leading-relaxed whitespace-pre-line">${esc(qObj.q)}</div>
+              <div class="space-y-2.5">
+                ${(qObj.options || []).map((opt, oi) => {
+                  const sel = chosen === oi;
+                  return `
+                    <button type="button" data-mock-opt="${oi}" data-mock-orig="${qObj._origIdx}" class="w-full text-left px-4 py-3.5 rounded-2xl border-2 flex items-center gap-3 transition ${sel ? 'border-[#f5b81b] bg-amber-50 text-[#091530]' : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'}">
+                      <span class="w-7 h-7 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${sel ? 'bg-[#f5b81b] text-[#091530]' : 'bg-slate-100 text-slate-600'}">${letters[oi] || oi + 1}</span>
+                      <span class="text-sm font-bold leading-snug">${esc(opt)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-2">
+                <button type="button" id="mockPrevBtn" ${curIdx === 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-extrabold ${curIdx === 0 ? 'text-slate-300' : 'text-[#091530] hover:bg-slate-50'}">Previous</button>
+                <button type="button" id="mockPaletteToggleBtn" class="px-3.5 py-2.5 rounded-xl bg-slate-100 text-[#091530] text-xs font-extrabold">1–${totalQ}</button>
+                ${curIdx < totalQ - 1
+                  ? `<button type="button" id="mockNextBtn" class="px-5 py-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black">Next →</button>`
+                  : `<button type="button" id="mockSubmitBtn" class="px-5 py-2.5 rounded-xl bg-[#f5b81b] text-[#091530] text-xs font-black">Submit Exam</button>`
+                }
+              </div>
+              ${ui.mockExamPaletteOpen ? `
+                <div class="pt-2 border-t border-slate-200">
+                  <div class="grid grid-cols-6 gap-2">
+                    ${qList.map((q, qi) => {
+                      const ansDone = ui.mockExamAnswers[q._origIdx] !== undefined;
+                      return `<button type="button" data-mock-jump="${qi}" class="py-2 rounded-lg text-xs font-black ${qi === curIdx ? 'ring-2 ring-[#f5b81b]' : ''} ${ansDone ? 'bg-[#091530] text-[#f5b81b]' : 'bg-slate-100 text-slate-600'}">${qi + 1}</button>`;
+                    }).join('')}
+                  </div>
+                  <button type="button" id="mockSubmitFromPaletteBtn" class="mt-3 w-full py-2.5 rounded-xl bg-[#f5b81b] text-[#091530] text-xs font-black">Submit Exam Now</button>
+                </div>
+              ` : ''}
+            </div>
+          </section>
+        `;
+      }
+
+      async function submitMockExam(testId, autoSubmitted = false) {
+        const test = (db.mockTests || []).find(t => t.id === testId);
+        if (!test) return;
+        const attempts = getMockAttemptMap();
+        if (attempts[testId]) return;
+        const qs = test.questions || [];
+        let correct = 0;
+        qs.forEach((q, idx) => {
+          if (ui.mockExamAnswers[idx] === Number(q.ans)) correct += 1;
+        });
+        const totalMarks = Number(test.totalMarks || qs.length || 1);
+        const score = qs.length ? Math.round((correct / qs.length) * totalMarks * 100) / 100 : 0;
+        const startedAt = Number(ui.mockExamStartedAt || Date.now());
+        const timeSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+        const devId = getAnonMockDeviceId();
+
+        attempts[testId] = { score, totalMarks, timeSec, submittedAt: Date.now(), synced: false, deviceId: devId };
+        saveMockAttemptMap(attempts);
+        if (window._mockTimerInterval) { clearInterval(window._mockTimerInterval); window._mockTimerInterval = null; }
+        ui.activeMockExamId = null;
+        ui.mockExamPaletteOpen = false;
+        showToast(autoSubmitted ? `Time up! Submitted. Score & Rank unlock at ${formatIstDisplayTime(test.endTime)}.` : `Submitted! Score & Rank unlock at ${formatIstDisplayTime(test.endTime)}.`, 'check-circle');
+        render();
+        await syncMockResultToSupabase(testId, attempts[testId]);
+      }
+
+      async function syncMockResultToSupabase(testId, rec) {
+        const cfg = getCloudConfig();
+        if (!cfg || !cfg.url || !cfg.key) return;
+        try {
+          const res = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/mock_results`, {
+            method: 'POST',
+            headers: buildSupabaseHeaders(cfg.key, { 'Content-Type': 'application/json', 'Prefer': 'resolution=ignore-duplicates' }),
+            body: JSON.stringify({
+              test_id: testId,
+              device_id: rec.deviceId || getAnonMockDeviceId(),
+              score: Number(rec.score),
+              total_marks: Number(rec.totalMarks),
+              time_sec: Number(rec.timeSec)
+            })
+          });
+          if (res.ok) {
+            const map = getMockAttemptMap();
+            if (map[testId]) { map[testId].synced = true; saveMockAttemptMap(map); }
+          }
+        } catch (e) {}
+      }
+
+      async function fetchMockRank(testId) {
+        const attempts = getMockAttemptMap();
+        const mine = attempts[testId];
+        if (!mine) return null;
+        if (!mine.synced) await syncMockResultToSupabase(testId, mine);
+        const cfg = getCloudConfig();
+        if (!cfg || !cfg.url || !cfg.key) return 1;
+        try {
+          const res = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/mock_results?test_id=eq.${encodeURIComponent(testId)}&select=device_id,score,time_sec&order=score.desc,time_sec.asc`, {
+            headers: buildSupabaseHeaders(cfg.key)
+          });
+          if (!res.ok) return null;
+          const rows = await res.json();
+          const idx = rows.findIndex(r => r.device_id === (mine.deviceId || getAnonMockDeviceId()));
+          return idx >= 0 ? idx + 1 : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function renderMockResultScreen(course) {
+        const test = (db.mockTests || []).find(t => t.id === ui.activeMockResultId);
+        const attempt = test ? getMockAttemptMap()[test.id] : null;
+        if (!test || !attempt) { ui.activeMockResultId = null; return renderMockScheduleScreen(course); }
+        const rankText = ui.activeMockRankValue != null ? String(ui.activeMockRankValue) : '...';
+        return `
+          <section class="space-y-4 animate-in">
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-6 shadow-xl border-2 border-[#f5b81b] text-center">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#f5b81b]">Mock Test #${esc(test.serialNo || 1)} Result</div>
+              <div class="grid grid-cols-2 gap-3 mt-5">
+                <div class="rounded-2xl bg-white/10 p-4 border border-white/15">
+                  <div class="text-[11px] font-bold text-slate-300 uppercase">Score</div>
+                  <div class="text-3xl font-black text-white mt-1">${esc(attempt.score)} / ${esc(attempt.totalMarks)}</div>
+                </div>
+                <div class="rounded-2xl bg-white/10 p-4 border border-white/15">
+                  <div class="text-[11px] font-bold text-slate-300 uppercase">Rank</div>
+                  <div class="text-3xl font-black text-[#f5b81b] mt-1">${esc(rankText)}</div>
+                </div>
+              </div>
+              <button type="button" id="backFromMockResultBtn" class="mt-6 w-full py-3 rounded-2xl bg-[#f5b81b] text-[#091530] text-sm font-black">Back to Mock Tests</button>
+            </div>
+          </section>
+        `;
+      }
+
       function getFixedFreeMcqs(courseId, subjectId, topicId, medium) {
         const cfg = db.markpotiConfig || {};
         const course = db.courses.find(c => c.id === courseId);
@@ -2624,7 +2961,7 @@
           const picked = pool.filter(m => fixedIds.includes(m.id));
           if (picked.length) pool = picked;
         }
-        return pool.slice(0, Math.max(1, Number(cfg.defaultFreeLimit || 5)));
+        return shuffleArray(pool);
       }
 
       function getTopicFreeRule(topicId) {
@@ -2846,31 +3183,32 @@
         }
 
         const isPremium = isMarkpotiPremiumActive() || isCourseUnlockedActive(ui.quizCourseId);
-        if (!isPremium && ui.quizTopicId !== 'all') {
-          const rule = getTopicFreeRule(ui.quizTopicId);
-          if (!rule.isFree) {
-            openMarkpotiUpgradeModal('This topic is locked for Free users.');
+        if (!isPremium) {
+          const daily = getDailyMarkpotiRounds();
+          if (daily.count >= 3) {
+            showToast("Today's 3 free Markpoti rounds are done! Come back tomorrow for 3 more rounds.", 'info');
             return;
           }
         }
 
         const med = ui.quizMedium || 'English';
-        const pool = isPremium
-          ? getFilteredMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, med)
-          : getFixedFreeMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, med);
+        const pool = getFilteredMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, med);
 
         if (!pool.length) {
           showToast('No MCQs available for this Course/Medium/Subject yet.', 'alert-circle');
           return;
         }
 
-        const queue = isPremium
-          ? shuffleArray(pool).slice(0, 16)
-          : pool.slice(0, 16);
+        const shuffled = shuffleArray(pool);
+        const queue = shuffled.slice(0, 16);
+        if (!isPremium) {
+          incrementDailyMarkpotiRounds();
+        }
 
         ui.quizQueue = queue;
-        ui.quizReserve = isPremium ? shuffleArray(pool).filter(q => !queue.some(x => x.id === q.id)) : [];
+        ui.quizReserve = shuffled.filter(q => !queue.some(x => x.id === q.id));
         ui.quizIndex = 0;
+        ui.quizCleared = 0;
         ui.quizSelectedOpt = null;
         ui.quizLocked = false;
         ui.quizEliminated = [];
@@ -3009,15 +3347,15 @@
 
               ${topics.length ? `
                 <div>
-                  <label class="block text-xs font-bold text-[#f5b81b] mb-1.5">4. Select Topic / Chapter (${isPremium ? 'All Unlocked' : 'FREE vs PREMIUM'})</label>
+                  <label class="block text-xs font-bold text-[#f5b81b] mb-1.5">4. Select Topic / Chapter</label>
                   <div class="max-h-44 overflow-y-auto space-y-1.5 pr-1">
                     <button type="button" data-pick-topic="all" class="w-full px-3 py-2 rounded-xl border text-left text-xs font-bold flex items-center justify-between ${ui.quizTopicId === 'all' ? 'bg-[#f5b81b] text-[#091530] border-[#f5b81b]' : 'bg-[#071128] text-white border-white/15'}">
-                      <span>All ${isPremium ? 'Topics (16 MCQs)' : 'Free Topics'}</span>
+                      <span>All Topics</span>
                       <span class="text-[10px] font-black">${isPremium ? 'UNLIMITED' : 'FREE'}</span>
                     </button>
                     ${topics.map(t => {
                       const r = getTopicFreeRule(t.id);
-                      const isLocked = !isPremium && !r.isFree;
+                      const isLocked = false;
                       const sel = ui.quizTopicId === t.id;
                       return `
                         <button type="button" data-pick-topic="${t.id}" data-locked-topic="${isLocked ? '1' : '0'}" data-topic-label="${esc(t.name)}" class="w-full px-3 py-2 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 transition ${sel ? 'bg-[#f5b81b] text-[#091530] border-[#f5b81b]' : isLocked ? 'bg-[#071128]/60 text-slate-300 border-white/10' : 'bg-[#071128] text-white border-emerald-400/35'}">
@@ -3038,7 +3376,7 @@
               <div class="rounded-2xl bg-[#071128]/90 border border-white/15 p-3.5 space-y-2">
                 <div class="flex items-start gap-2 text-xs text-slate-200">
                   <i data-lucide="layers" class="w-4 h-4 text-[#f5b81b] shrink-0 mt-0.5"></i>
-                  <span>Ready: <strong>${queuedCount} MCQs</strong> queued (${matchedMcqs.length} available in <strong>${esc(ui.quizMedium)} Medium</strong>)</span>
+                  <span>Ready to play in <strong>${esc(ui.quizMedium)} Medium</strong>${!isPremium ? ' • ' + Math.max(0, 3 - getDailyMarkpotiRounds().count) + '/3 free rounds left today' : ''}</span>
                 </div>
                 <label class="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-xs font-semibold text-slate-200">
                   <span>45s Question Timer</span>
@@ -3186,7 +3524,8 @@
         const sub = course?.subjects.find(s => s.id === ui.quizSubjectId);
         const top = sub?.topics.find(t => t.id === ui.quizTopicId);
         const totalQ = ui.quizQueue.length || 16;
-        const accuracy = Math.round((ui.quizCleared / totalQ) * 100);
+        const safeCleared = Math.min(totalQ, Math.max(0, ui.quizCleared || 0));
+        const accuracy = Math.min(100, Math.round((safeCleared / totalQ) * 100));
         const courseLabel = `${course?.name || 'Course'} • ${sub ? sub.name : 'All Subjects'} • ${top ? top.name : 'Direct / All Topics'}`;
 
         return `
@@ -3217,7 +3556,7 @@
               <div class="grid grid-cols-3 gap-2.5 text-center">
                 <div class="rounded-2xl bg-[#071128] border border-white/10 p-3">
                   <div class="text-[10px] text-slate-400 font-semibold">Questions<br/>Cleared</div>
-                  <div class="text-base font-black text-emerald-400 mt-1">${ui.quizCleared}/${totalQ}</div>
+                  <div class="text-base font-black text-emerald-400 mt-1">${safeCleared}/${totalQ}</div>
                 </div>
                 <div class="rounded-2xl bg-[#071128] border border-white/10 p-3">
                   <div class="text-[10px] text-slate-400 font-semibold">Accuracy</div>
@@ -3234,6 +3573,9 @@
               </button>
               <button type="button" id="playAgainBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] text-[#091530] font-black text-sm flex items-center justify-center gap-2 transition">
                 <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Play 16-MCQ Quiz Again
+              </button>
+              <button type="button" id="changeQuizTopicBtn" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs flex items-center justify-center gap-2 transition">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4"></i> Change Topic / Subject / Course
               </button>
             </div>
           </section>
@@ -4910,13 +5252,14 @@
         document.querySelectorAll('[data-action="unlock-course"]').forEach(btn => {
           btn.onclick = () => {
             playTone('click');
-            if (isCourseUnlockedActive(btn.dataset.id)) {
-              ui.activePaidCourseId = btn.dataset.id;
-              render();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            } else {
-              openUnlockModal(btn.dataset.id);
-            }
+            ui.activePaidCourseId = btn.dataset.id;
+            ui.activeCourseSubjectId = null;
+            ui.activeMaterialFolder = null;
+            ui.showMockSchedule = false;
+            ui.activeMockExamId = null;
+            ui.activeMockResultId = null;
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           };
         });
         const backCoursesBtn = document.getElementById('backToCoursesBtn');
@@ -5100,6 +5443,126 @@
             render();
           };
         });
+        document.querySelectorAll('[data-open-course-subject]').forEach(btn => {
+          btn.onclick = () => {
+            playTone('click');
+            ui.activeCourseSubjectId = btn.dataset.openCourseSubject;
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+        });
+        const backToCourseSubjectsBtn = document.getElementById('backToCourseSubjectsBtn');
+        if (backToCourseSubjectsBtn) {
+          backToCourseSubjectsBtn.onclick = () => {
+            playTone('click');
+            ui.activeCourseSubjectId = null;
+            render();
+          };
+        }
+        document.querySelectorAll('[data-open-subject-mat]').forEach(btn => {
+          btn.onclick = () => {
+            playTone('click');
+            ui.activeMaterialFolder = btn.dataset.openSubjectMat;
+            ui.materialSelectedSubject = btn.dataset.subjectName;
+            ui.materialSelectedTopic = null;
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+        });
+        const openMockScheduleBtn = document.getElementById('openMockScheduleBtn');
+        if (openMockScheduleBtn) {
+          openMockScheduleBtn.onclick = () => {
+            playTone('click');
+            ui.showMockSchedule = true;
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+        }
+        const backFromMockScheduleBtn = document.getElementById('backFromMockScheduleBtn');
+        if (backFromMockScheduleBtn) {
+          backFromMockScheduleBtn.onclick = () => {
+            playTone('click');
+            ui.showMockSchedule = false;
+            render();
+          };
+        }
+        const backFromMockExamBtn = document.getElementById('backFromMockExamBtn');
+        if (backFromMockExamBtn) {
+          backFromMockExamBtn.onclick = () => {
+            ui.activeMockExamId = null;
+            render();
+          };
+        }
+        document.querySelectorAll('[data-start-mock]').forEach(btn => {
+          btn.onclick = () => {
+            const test = (db.mockTests || []).find(t => t.id === btn.dataset.startMock);
+            if (!test) return;
+            if (getMockTestStatus(test) !== 'active') {
+              showToast('This mock test is not active right now.', 'info');
+              render();
+              return;
+            }
+            const qs = (test.questions || []).map((q, idx) => Object.assign({}, q, { _origIdx: idx }));
+            ui.mockExamOrder = shuffleArray(qs);
+            ui.mockExamIdx = 0;
+            ui.mockExamAnswers = {};
+            ui.mockExamPaletteOpen = false;
+            ui.mockExamStartedAt = Date.now();
+            ui.activeMockExamId = test.id;
+            if (window._mockTimerInterval) clearInterval(window._mockTimerInterval);
+            window._mockTimerInterval = setInterval(() => {
+              if (!ui.activeMockExamId) { clearInterval(window._mockTimerInterval); return; }
+              const cur = (db.mockTests || []).find(x => x.id === ui.activeMockExamId);
+              if (!cur) return;
+              const rem = Math.max(0, Math.floor((parseIstDateTime(cur.date, cur.endTime) - Date.now()) / 1000));
+              const badge = document.getElementById('mockTimerBadge');
+              if (badge) badge.textContent = `${String(Math.floor(rem / 60)).padStart(2, '0')}:${String(rem % 60).padStart(2, '0')}`;
+              if (rem <= 0) submitMockExam(cur.id, true);
+            }, 1000);
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+        });
+        document.querySelectorAll('[data-mock-opt]').forEach(btn => {
+          btn.onclick = () => {
+            ui.mockExamAnswers[Number(btn.dataset.mockOrig)] = Number(btn.dataset.mockOpt);
+            render();
+          };
+        });
+        const mockPrevBtn = document.getElementById('mockPrevBtn');
+        if (mockPrevBtn) mockPrevBtn.onclick = () => { if (ui.mockExamIdx > 0) { ui.mockExamIdx -= 1; render(); } };
+        const mockNextBtn = document.getElementById('mockNextBtn');
+        if (mockNextBtn) mockNextBtn.onclick = () => { if (ui.mockExamIdx < (ui.mockExamOrder.length - 1)) { ui.mockExamIdx += 1; render(); } };
+        const mockPaletteToggleBtn = document.getElementById('mockPaletteToggleBtn');
+        if (mockPaletteToggleBtn) mockPaletteToggleBtn.onclick = () => { ui.mockExamPaletteOpen = !ui.mockExamPaletteOpen; render(); };
+        document.querySelectorAll('[data-mock-jump]').forEach(btn => {
+          btn.onclick = () => { ui.mockExamIdx = Number(btn.dataset.mockJump); ui.mockExamPaletteOpen = false; render(); };
+        });
+        const doMockSubmit = () => {
+          const answered = Object.keys(ui.mockExamAnswers).length;
+          const total = (ui.mockExamOrder || []).length;
+          if (confirm(`You answered ${answered} / ${total} questions. Submit Mock Test now?`)) {
+            submitMockExam(ui.activeMockExamId, false);
+          }
+        };
+        const mockSubmitBtn = document.getElementById('mockSubmitBtn');
+        if (mockSubmitBtn) mockSubmitBtn.onclick = doMockSubmit;
+        const mockSubmitFromPaletteBtn = document.getElementById('mockSubmitFromPaletteBtn');
+        if (mockSubmitFromPaletteBtn) mockSubmitFromPaletteBtn.onclick = doMockSubmit;
+        document.querySelectorAll('[data-view-mock-result]').forEach(btn => {
+          btn.onclick = async () => {
+            const tid = btn.dataset.viewMockResult;
+            ui.activeMockResultId = tid;
+            ui.activeMockRankValue = null;
+            render();
+            ui.activeMockRankValue = await fetchMockRank(tid);
+            render();
+          };
+        });
+        const backFromMockResultBtn = document.getElementById('backFromMockResultBtn');
+        if (backFromMockResultBtn) {
+          backFromMockResultBtn.onclick = () => { ui.activeMockResultId = null; render(); };
+        }
         const paidPlayMkp = document.getElementById('paidPagePlayMarkpotiBtn');
         if (paidPlayMkp) {
           paidPlayMkp.onclick = () => {
@@ -5404,14 +5867,19 @@
           shareWa.onclick = () => {
             const c = db.courses.find(x => x.id === ui.quizCourseId);
             const totalQ = ui.quizQueue.length || 16;
-            const acc = Math.round((ui.quizCleared / totalQ) * 100);
-            const text = encodeURIComponent(`🏆 *Aafano Guide — MCQ Quiz Markpoti Result*\n\nStudent: *${ui.quizStudentName}*\nCourse: ${c?.name || ''}\nFinal Score: *${formatPts(ui.quizPoints)}*\nCleared: ${ui.quizCleared}/${totalQ} (${acc}%)\nStatus: ${ui.quizEndReason}`);
+            const safeCleared = Math.min(totalQ, Math.max(0, ui.quizCleared || 0));
+            const acc = Math.min(100, Math.round((safeCleared / totalQ) * 100));
+            const text = encodeURIComponent(`🏆 *Aafano Guide — MCQ Quiz Markpoti Result*\n\nStudent: *${ui.quizStudentName}*\nCourse: ${c?.name || ''}\nFinal Score: *${formatPts(ui.quizPoints)}*\nCleared: ${safeCleared}/${totalQ} (${acc}%)\nStatus: ${ui.quizEndReason}`);
             window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener');
           };
         }
         const playAgain = document.getElementById('playAgainBtn');
         if (playAgain) {
-          playAgain.onclick = () => { ui.quizPhase = 'setup'; render(); };
+          playAgain.onclick = () => { startMarkpotiQuiz(); };
+        }
+        const changeQuizTopicBtn = document.getElementById('changeQuizTopicBtn');
+        if (changeQuizTopicBtn) {
+          changeQuizTopicBtn.onclick = () => { ui.quizPhase = 'setup'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
         }
 
         // --- ADMIN PANEL ---

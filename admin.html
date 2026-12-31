@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aafano Guide — Educator Admin Panel</title>
   <meta name="theme-color" content="#091530" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,8 +16,8 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-      anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -1652,39 +1652,48 @@
             loadingTask = window.pdfjsLib.getDocument({ url: pdfSrc });
           }
           const pdfDoc = await loadingTask.promise;
-          let zoomScale = 1.35;
+          let fitWidth = Math.max(260, (mount.clientWidth || 340) - 24);
+          let zoomPct = 100;
 
           const renderAllPages = async () => {
             if (!document.getElementById(mountId)) return;
             mount.innerHTML = `
-              <div class="sticky top-0 z-20 flex items-center justify-between gap-2 bg-[#091530]/95 text-white px-3 py-2 text-[11px] font-bold">
-                <span>${pdfDoc.numPages} Page${pdfDoc.numPages > 1 ? 's' : ''} • View-Only</span>
-                <div class="flex items-center gap-1.5">
+              <div class="sticky top-0 left-0 z-20 flex items-center justify-between gap-2 bg-[#091530]/95 text-white px-3 py-2 text-[11px] font-bold">
+                <span class="truncate">${pdfDoc.numPages} Page${pdfDoc.numPages > 1 ? 's' : ''} • View-Only</span>
+                <div class="flex items-center gap-1 shrink-0">
                   <button type="button" id="${mountId}_zout" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 font-black text-sm">−</button>
-                  <span class="font-mono text-[10px] text-amber-300">${Math.round(zoomScale * 100)}%</span>
+                  <span class="font-mono text-[10px] text-amber-300 min-w-[36px] text-center">${zoomPct}%</span>
                   <button type="button" id="${mountId}_zin" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 font-black text-sm">+</button>
+                  <button type="button" id="${mountId}_zfit" class="px-2 h-7 rounded-lg bg-[#f5b81b] text-[#091530] font-black text-[10px]">Fit</button>
                 </div>
               </div>
-              <div id="${mountId}_pages" class="p-2.5 space-y-3 bg-slate-200/80"></div>
+              <div id="${mountId}_scroll" class="overflow-auto bg-slate-200/80 p-2.5" style="max-height:calc(64vh - 42px); -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y pinch-zoom;">
+                <div id="${mountId}_pages" class="space-y-3 inline-block min-w-full"></div>
+              </div>
             `;
             const pagesHost = document.getElementById(mountId + '_pages');
             const zout = document.getElementById(mountId + '_zout');
             const zin = document.getElementById(mountId + '_zin');
-            if (zout) zout.onclick = () => { zoomScale = Math.max(0.85, Number((zoomScale - 0.25).toFixed(2))); renderAllPages(); };
-            if (zin) zin.onclick = () => { zoomScale = Math.min(2.6, Number((zoomScale + 0.25).toFixed(2))); renderAllPages(); };
+            const zfit = document.getElementById(mountId + '_zfit');
+            if (zout) zout.onclick = () => { zoomPct = Math.max(60, zoomPct - 25); renderAllPages(); };
+            if (zin) zin.onclick = () => { zoomPct = Math.min(300, zoomPct + 25); renderAllPages(); };
+            if (zfit) zfit.onclick = () => { fitWidth = Math.max(260, (mount.clientWidth || 340) - 24); zoomPct = 100; renderAllPages(); };
 
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
             for (let pNum = 1; pNum <= pdfDoc.numPages; pNum++) {
               if (!document.getElementById(mountId + '_pages')) return;
               const page = await pdfDoc.getPage(pNum);
-              const viewport = page.getViewport({ scale: zoomScale });
+              const baseVp = page.getViewport({ scale: 1 });
+              const targetScale = (fitWidth / baseVp.width) * (zoomPct / 100);
+              const viewport = page.getViewport({ scale: targetScale });
               const wrap = document.createElement('div');
-              wrap.className = 'relative bg-white rounded-xl shadow-sm overflow-hidden border border-slate-300';
+              wrap.className = 'relative bg-white rounded-xl shadow-sm overflow-hidden border border-slate-300 mx-auto';
+              wrap.style.width = Math.round(viewport.width) + 'px';
               const canvas = document.createElement('canvas');
               canvas.width = Math.floor(viewport.width * dpr);
               canvas.height = Math.floor(viewport.height * dpr);
-              canvas.style.width = '100%';
-              canvas.style.height = 'auto';
+              canvas.style.width = Math.round(viewport.width) + 'px';
+              canvas.style.height = Math.round(viewport.height) + 'px';
               canvas.style.display = 'block';
               const ctx = canvas.getContext('2d');
               ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1744,7 +1753,7 @@
                 <span class="flex items-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i> VIEW-ONLY PROTECTED PDF</span>
                 <span class="font-mono text-slate-300">${shortLivedToken}</span>
               </div>
-              <div id="matPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-300 bg-slate-100 select-none" oncontextmenu="return false"></div>
+              <div id="matPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-hidden border border-slate-300 bg-slate-100 select-none" oncontextmenu="return false"></div>
               <p class="text-[10px] text-slate-500 mt-2 text-center">View-Only Mode • Download, Print &amp; External Sharing disabled.</p>
             `;
           } else if (secureEmbed) {
@@ -1781,7 +1790,7 @@
             pendingPdfCanvas = { mountId: 'matPdfCanvasMount', src: rawEmbed, wm: isAdminPreview ? '' : `${unlockInfo.studentName || 'Aafano Student'} • View-Only` };
             bodyHtml = `
               ${item.description ? `<p class="text-xs text-slate-600 mb-3">${esc(item.description)}</p>` : ''}
-              <div id="matPdfCanvasMount" class="w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
+              <div id="matPdfCanvasMount" class="w-full h-[64vh] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
               ${isAdminPreview ? `<div class="text-[11px] text-emerald-700 font-bold mt-2 text-center">Admin Preview Mode (Full Access)</div>` : ''}
             `;
           } else if (rawEmbed) {
@@ -1827,358 +1836,501 @@
         if (pendingPdfCanvas) renderPdfCanvasReader(pendingPdfCanvas.mountId, pendingPdfCanvas.src, pendingPdfCanvas.wm);
       }
 
-      function renderPaidCoursePage(courseId) {
-        const course = db.courses.find(c => c.id === courseId);
-        if (!course) { ui.activePaidCourseId = null; return renderCoursesView(); }
-        const unlockInfo = db.unlockedCourses[courseId] || { studentName: 'Admin Preview', expiry: '30/06/2027' };
-        const publishedCourseMats = (db.studyMaterials || []).filter(m => m.courseId === courseId && m.published !== false);
-
-        // Inside one of the 5 Study Material Folders -> Step 1: Subjects -> Step 2: Topics -> Materials
-        if (ui.activeMaterialFolder) {
-          const folderMeta = MATERIAL_FOLDERS.find(f => f.id === ui.activeMaterialFolder) || MATERIAL_FOLDERS[0];
-          const folderItems = publishedCourseMats.filter(m => m.folder === folderMeta.id);
-
-          // Step 1: Subject List inside the folder
-          if (!ui.materialSelectedSubject) {
-            const subNamesSet = new Set();
-            (course.subjects || []).forEach(s => { if (s.name) subNamesSet.add(s.name); });
-            folderItems.forEach(i => { if (i.subject) subNamesSet.add(i.subject); });
-            const subjectCards = Array.from(subNamesSet);
-
-            return `
-              <section class="space-y-3.5 animate-in">
-                <div class="flex items-center justify-between gap-2">
-                  <button type="button" id="backToPaidHomeBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
-                    <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to ${esc(course.name)}
-                  </button>
-                  <span class="px-2.5 py-1 rounded-full ${folderMeta.bg} ${folderMeta.text} text-[11px] font-extrabold">${folderItems.length} Total</span>
-                </div>
-
-                <div class="rounded-3xl bg-[#091530] text-white p-4 shadow-lg border border-white/10">
-                  <div class="flex items-center gap-3">
-                    <div class="w-11 h-11 rounded-2xl ${folderMeta.bg} ${folderMeta.text} flex items-center justify-center shrink-0">
-                      <i data-lucide="${folderMeta.icon}" class="w-6 h-6"></i>
-                    </div>
-                    <div>
-                      <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">Folder ${folderMeta.num} • Select Subject</div>
-                      <h2 class="text-lg font-black leading-tight">${esc(folderMeta.name)}</h2>
-                      <p class="text-[11px] text-slate-300 mt-0.5">${esc(folderMeta.sub)}</p>
-                    </div>
-                  </div>
-                  ${folderMeta.id === 'mock_test' ? `
-                    <div class="mt-3 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold flex items-center gap-2">
-                      <i data-lucide="calendar-days" class="w-4 h-4 text-emerald-300 shrink-0"></i>
-                      <span>Schedule: 2 Question Papers every week — <strong>Wednesday &amp; Sunday</strong></span>
-                    </div>
-                  ` : ''}
-                </div>
-
-                <div class="space-y-2.5">
-                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Select Subject (${subjectCards.length})</div>
-                  ${subjectCards.map(subName => {
-                    const cnt = folderItems.filter(i => (i.subject || 'General') === subName).length;
-                    return `
-                      <button type="button" data-mat-open-sub="${esc(subName)}" class="w-full text-left rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 p-4 flex items-center justify-between gap-3 shadow-sm transition group">
-                        <div class="flex items-center gap-3 min-w-0">
-                          <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
-                            <i data-lucide="folder" class="w-5 h-5"></i>
-                          </div>
-                          <div class="min-w-0">
-                            <div class="text-sm font-extrabold text-[#091530] truncate">${esc(subName)}</div>
-                            <div class="text-[11px] text-slate-500 mt-0.5">${cnt} item${cnt === 1 ? '' : 's'} available</div>
-                          </div>
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <span class="px-2.5 py-1 rounded-full bg-slate-100 text-[#091530] text-[11px] font-extrabold">${cnt}</span>
-                          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-[#091530]"></i>
-                        </div>
-                      </button>
-                    `;
-                  }).join('') || `
-                    <div class="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500">
-                      No subjects found yet. Add subjects in Admin Panel.
-                    </div>
-                  `}
-                </div>
-              </section>
-            `;
-          }
-
-          // Step 2: Inside a Subject -> Group by Topic (Topic 1, Topic 2, ..., General)
-          const subItems = folderItems.filter(i => (i.subject || 'General') === ui.materialSelectedSubject);
-          const subObj = (course.subjects || []).find(s => s.name === ui.materialSelectedSubject);
-          const orderedTopics = [];
-          if (subObj && Array.isArray(subObj.topics)) {
-            subObj.topics.forEach(t => { if (t.name && !orderedTopics.includes(t.name)) orderedTopics.push(t.name); });
-          }
-          subItems.forEach(item => {
-            const tLabel = (item.topic || item.chapter || 'General').trim() || 'General';
-            if (!orderedTopics.includes(tLabel)) orderedTopics.push(tLabel);
-          });
-
-          // If a specific topic is tapped, show its PDFs/items; otherwise show Topic list with item counts
-          if (!ui.materialSelectedTopic) {
-            return `
-              <section class="space-y-3.5 animate-in">
-                <div class="flex items-center justify-between gap-2">
-                  <button type="button" id="backToMatSubjectsBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
-                    <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Subjects
-                  </button>
-                  <span class="px-2.5 py-1 rounded-full ${folderMeta.bg} ${folderMeta.text} text-[11px] font-extrabold">${subItems.length} Items</span>
-                </div>
-
-                <div class="rounded-3xl bg-[#091530] text-white p-4 shadow-lg border border-white/10">
-                  <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">${esc(folderMeta.name)} • Select Topic</div>
-                  <h2 class="text-lg font-black leading-tight mt-0.5">${esc(ui.materialSelectedSubject)}</h2>
-                </div>
-
-                <div class="space-y-2">
-                  ${orderedTopics.map((tName, tidx) => {
-                    const tItems = subItems.filter(i => ((i.topic || i.chapter || 'General').trim() || 'General') === tName);
-                    return `
-                      <button type="button" data-mat-open-topic="${esc(tName)}" class="w-full text-left rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3 shadow-sm transition group">
-                        <div class="flex items-center gap-3 min-w-0">
-                          <span class="w-8 h-8 rounded-xl bg-slate-100 text-[#091530] text-xs font-black flex items-center justify-center shrink-0">${tidx + 1}</span>
-                          <div class="min-w-0">
-                            <div class="text-sm font-extrabold text-[#091530] truncate">${esc(tName)}</div>
-                            <div class="text-[11px] text-slate-500">${tItems.length} file${tItems.length === 1 ? '' : 's'}</div>
-                          </div>
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <span class="px-2 py-0.5 rounded-full ${tItems.length ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'} text-[11px] font-extrabold">${tItems.length}</span>
-                          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-[#091530]"></i>
-                        </div>
-                      </button>
-                    `;
-                  }).join('') || `
-                    <div class="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500">
-                      No topics added yet under ${esc(ui.materialSelectedSubject)}.
-                    </div>
-                  `}
-                </div>
-              </section>
-            `;
-          }
-
-          // Step 3: Inside Topic -> List of PDFs / Notes / Videos / Mock Tests
-          const visibleItems = subItems.filter(i => ((i.topic || i.chapter || 'General').trim() || 'General') === ui.materialSelectedTopic);
+      function getMockAttemptMap() {
+        try { return JSON.parse(localStorage.getItem('aafano_mock_attempts_v1') || '{}'); } catch (e) { return {}; }
+      }
+      function saveMockAttemptMap(m) {
+        try { localStorage.setItem('aafano_mock_attempts_v1', JSON.stringify(m)); } catch (e) {}
+      }
+      function getAnonMockDeviceId() {
+        try {
+          let id = localStorage.getItem('aafano_mock_dev_id_v1');
+          if (!id) { id = 'dev-' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('aafano_mock_dev_id_v1', id); }
+          return id;
+        } catch (e) { return 'dev-local'; }
+      }
+      function parseIstDateTime(dateStr, timeStr) {
+        if (!dateStr || !timeStr) return 0;
+        const d = new Date(`${dateStr}T${timeStr}:00+05:30`);
+        return isNaN(d.getTime()) ? 0 : d.getTime();
+      }
+      function formatIstDisplayTime(timeStr) {
+        if (!timeStr) return '';
+        const [h, m] = timeStr.split(':').map(Number);
+        if (isNaN(h)) return timeStr;
+        const ap = h >= 12 ? 'PM' : 'AM';
+        const hh = h % 12 || 12;
+        return `${hh}:${String(m || 0).padStart(2, '0')} ${ap}`;
+      }
+      function getMockTestStatus(t) {
+        const now = Date.now();
+        const s = parseIstDateTime(t.date, t.startTime);
+        const e = parseIstDateTime(t.date, t.endTime);
+        if (!s || !e) return 'upcoming';
+        if (now < s) return 'upcoming';
+        if (now <= e) return 'active';
+        return 'ended';
+      }
+      function renderSubjectMaterialsGrid(course, subObj, publishedCourseMats) {
+        const subItems = publishedCourseMats.filter(m =>
+          (m.subjectId && m.subjectId === subObj.id) ||
+          (m.subject && m.subject.trim().toLowerCase() === subObj.name.trim().toLowerCase())
+        );
+        const tiles = [
+          { folder: 'mcq_notes', title: 'MCQ Notes', icon: 'file-text', grad: 'from-[#1D4ED8] to-[#2563EB]', btn: 'Open', btnCls: 'bg-white text-[#1D4ED8]' },
+          { folder: 'mcq_pdf', title: 'MCQ PDF', icon: 'file-down', grad: 'from-[#9F1239] to-[#E11D48]', btn: 'Open PDF', btnCls: 'bg-white text-[#9F1239]' },
+          { folder: 'video_class', title: 'Recorded Video', icon: 'play-circle', grad: 'from-[#3730A3] to-[#6366F1]', btn: 'Watch', btnCls: 'bg-[#f5b81b] text-[#091530]' },
+          { folder: 'live_class', title: 'Live Video', icon: 'radio', grad: 'from-[#B45309] to-[#F59E0B]', btn: 'Join Live', btnCls: 'bg-[#091530] text-[#f5b81b]' }
+        ];
+        const cardsHtml = tiles.map(t => {
+          const items = subItems.filter(m => m.folder === t.folder);
+          const hasContent = items.length > 0;
           return `
-            <section class="space-y-3.5 animate-in">
-              <div class="flex items-center justify-between gap-2">
-                <button type="button" id="backToMatTopicsBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
-                  <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Topics
-                </button>
-                <span class="px-2.5 py-1 rounded-full ${folderMeta.bg} ${folderMeta.text} text-[11px] font-extrabold">${visibleItems.length} Published</span>
+            <div class="rounded-3xl bg-gradient-to-br ${t.grad} text-white p-4 min-h-[146px] shadow-lg flex flex-col justify-between">
+              <div>
+                <div class="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                  <i data-lucide="${t.icon}" class="w-5 h-5 text-white"></i>
+                </div>
+                <div class="text-sm font-black mt-3 leading-snug">${t.title}</div>
               </div>
-
-              <div class="rounded-3xl bg-[#091530] text-white p-4 shadow-lg border border-white/10">
-                <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">${esc(folderMeta.name)} • ${esc(ui.materialSelectedSubject)}</div>
-                <h2 class="text-lg font-black leading-tight mt-0.5">${esc(ui.materialSelectedTopic)}</h2>
-              </div>
-
-              <div class="space-y-2.5">
-                ${visibleItems.map((item, idx) => {
-                  let statusPill = '';
-                  if (item.folder === 'live_class') {
-                    const st = item.status || 'Upcoming';
-                    const cls = st === 'Live' ? 'bg-red-600 text-white' : st === 'Completed' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-900';
-                    statusPill = `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${cls}">${st === 'Live' ? '● LIVE NOW' : esc(st)}</span>`;
-                  }
-                  const dateLine = item.folder === 'live_class'
-                    ? [item.date, item.time].filter(Boolean).join(' • ')
-                    : item.folder === 'mock_test'
-                      ? [item.scheduleDay, item.examDate ? 'Exam Date: ' + item.examDate : ''].filter(Boolean).join(' • ')
-                      : '';
-                  return `
-                    <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
-                      <div class="min-w-0">
-                        <div class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
-                          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[#091530] text-[10px] font-extrabold">${esc(item.subject || 'General')}</span>
-                          ${statusPill}
-                        </div>
-                        <h3 class="text-sm font-extrabold text-[#091530] leading-snug">${idx + 1}. ${esc(item.title)}</h3>
-                        ${item.description ? `<p class="text-xs text-slate-600 mt-1 leading-relaxed">${esc(item.description)}</p>` : ''}
-                        ${dateLine ? `<div class="text-[11px] font-bold text-slate-500 mt-1.5 flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5 text-amber-600"></i> ${esc(dateLine)}</div>` : ''}
-                      </div>
-                      <button type="button" data-view-mat="${item.id}" class="w-full py-2.5 px-3 rounded-xl ${folderMeta.btnBg} text-white text-xs font-extrabold flex items-center justify-center gap-1.5 hover:brightness-105 transition">
-                        <i data-lucide="${folderMeta.icon}" class="w-4 h-4"></i>
-                        <span>${folderMeta.actionLabel}</span>
-                      </button>
-                    </div>
-                  `;
-                }).join('') || `
-                  <div class="rounded-2xl bg-white border border-slate-200 p-6 text-center">
-                    <i data-lucide="folder-open" class="w-9 h-9 text-slate-300 mx-auto mb-2"></i>
-                    <div class="text-sm font-extrabold text-slate-700">No items uploaded in ${esc(ui.materialSelectedTopic)} yet</div>
-                    <p class="text-xs text-slate-500 mt-1">Published uploads from <strong>Admin Panel → Materials</strong> appear here automatically.</p>
-                  </div>
-                `}
-              </div>
-            </section>
+              ${hasContent
+                ? `<button type="button" data-open-subject-mat="${t.folder}" data-subject-name="${esc(subObj.name)}" class="mt-3 w-full py-2 px-3 rounded-full ${t.btnCls} text-[11px] font-black shadow-sm transition active:scale-95">${t.btn}</button>`
+                : `<div class="mt-3 w-full py-2 px-3 rounded-full bg-white/20 text-white/90 text-[11px] font-bold text-center backdrop-blur-sm">Coming soon</div>`
+              }
+            </div>
           `;
-        }
+        }).join('');
 
-        // Paid Course Home: ONLY 2 Clean Options (Play Markpoti locked to this course + 5 Study Material Folders)
         return `
           <section class="space-y-4 animate-in">
-            <div class="flex items-center justify-between gap-2">
-              <button type="button" id="backToCoursesBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[#091530] text-xs font-extrabold shadow-sm hover:bg-slate-50 transition">
-                <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Courses
-              </button>
-              <span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-extrabold">
-                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> PAID ACTIVE
-              </span>
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" id="backToCourseSubjectsBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
+                </button>
+                <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                  <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                </button>
+              </div>
+              <div class="min-w-0">
+                <div class="inline-block px-2 py-0.5 rounded-full bg-white/15 text-[#f5b81b] text-[9px] font-extrabold uppercase tracking-wider truncate max-w-full">${esc(course.name)}</div>
+                <h2 class="text-lg font-black leading-tight mt-1 truncate">${esc(subObj.name)}</h2>
+              </div>
             </div>
 
-            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-5 shadow-xl border border-amber-400/40">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-[#f5b81b] text-[10px] font-extrabold uppercase tracking-wider">${esc(course.badge)}</span>
-                <span class="text-[11px] text-emerald-300 font-bold">Valid till ${esc(unlockInfo.expiry)}</span>
-              </div>
-              <h2 class="text-xl font-black mt-2.5 leading-snug">${esc(course.name)}</h2>
-              <p class="text-xs text-slate-300 mt-1">1. Play Markpoti (This Course Only) • 2. Course Materials</p>
-
-              <button type="button" id="paidPagePlayMarkpotiBtn" class="mt-4 w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] hover:brightness-105 text-[#091530] font-black text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition">
-                <i data-lucide="crown" class="w-5 h-5"></i>
-                <span>PLAY MARKPOTI</span>
-              </button>
-            </div>
-
-            <div class="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
-              <div class="flex items-center justify-between px-0.5">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Course Materials</h3>
-                <span class="text-[11px] font-bold text-emerald-700">Subject → Topic wise</span>
-              </div>
-
-              ${MATERIAL_FOLDERS.map(f => {
-                const cnt = publishedCourseMats.filter(m => m.folder === f.id).length;
-                return `
-                  <button type="button" data-open-folder="${f.id}" class="w-full text-left rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 p-3.5 flex items-center justify-between gap-3 transition group">
-                    <div class="flex items-center gap-3 min-w-0">
-                      <div class="w-10 h-10 rounded-2xl ${f.bg} ${f.text} flex items-center justify-center shrink-0 font-black text-sm">
-                        <i data-lucide="${f.icon}" class="w-5 h-5"></i>
-                      </div>
-                      <div class="min-w-0">
-                        <div class="text-sm font-extrabold text-[#091530] leading-tight">${f.num}. ${esc(f.name)}</div>
-                        <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">${esc(f.sub)}</div>
-                      </div>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      <span class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-extrabold text-[#091530]">${cnt}</span>
-                      <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-[#091530]"></i>
-                    </div>
-                  </button>
-                `;
-              }).join('')}
+            <div>
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1 mb-2.5">Study Materials</div>
+              <div class="grid grid-cols-2 gap-3">${cardsHtml}</div>
             </div>
           </section>
         `;
       }
 
-      function isEbookUnlocked(eb) {
-        if (!eb.isPaid || Number(eb.price || 0) <= 0) return true;
-        if (db.unlockedEbooks && db.unlockedEbooks[eb.id]) return true;
-        if (isCourseUnlockedActive(eb.courseId)) return true;
-        return false;
+      function getSavedMockUsername() {
+        try { return (localStorage.getItem('aafano_mock_username_v1') || '').trim(); } catch (e) { return ''; }
+      }
+      function saveMockUsername(val) {
+        try { localStorage.setItem('aafano_mock_username_v1', String(val || '').trim()); } catch (e) {}
       }
 
-      function openEbookReader(ebookId, isAdminPreview = false) {
-        const eb = (db.ebooks || []).find(x => x.id === ebookId);
-        if (!eb) return;
-        if (!isAdminPreview && !isEbookUnlocked(eb)) {
-          openBuyEbookModal(eb.id);
-          return;
-        }
-        const rawEmbed = toEmbedUrl(eb.pdfUrl);
-        const isRawPdf = Boolean(rawEmbed && (rawEmbed.startsWith('data:application/pdf') || rawEmbed.toLowerCase().endsWith('.pdf')));
-        const secureEmbed = rawEmbed && !isAdminPreview && !rawEmbed.includes('drive.google.com')
-          ? rawEmbed + '#toolbar=0&navpanes=0&scrollbar=0'
-          : rawEmbed;
-        const shortTok = 'EBK-' + Math.random().toString(36).slice(2, 8).toUpperCase();
-        let pendingEbPdf = null;
-
-        let bodyHtml = '';
-        if (isRawPdf) {
-          pendingEbPdf = { mountId: 'ebPdfCanvasMount', src: rawEmbed, wm: isAdminPreview ? '' : 'AAFANO GUIDE • VIEW-ONLY • NO DOWNLOAD' };
-          bodyHtml = `
-            <div class="flex items-center justify-between bg-[#091530] text-amber-300 rounded-xl px-3 py-2 mb-2.5 text-[10px] font-extrabold">
-              <span class="flex items-center gap-1.5"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> ${isAdminPreview ? 'ADMIN EBOOK PREVIEW' : 'PROTECTED VIEW-ONLY EBOOK'}</span>
-              <span class="font-mono text-slate-300">${shortTok}</span>
+      function renderMockAnswerSheetHtml(questions, userAnswers) {
+        const letters = ['A', 'B', 'C', 'D'];
+        const ansMap = userAnswers || {};
+        return (questions || []).map((q, idx) => {
+          const rawChosen = ansMap[idx] !== undefined ? ansMap[idx] : ansMap[String(idx)];
+          const hasAns = rawChosen !== undefined && rawChosen !== null && rawChosen !== '';
+          const chosen = hasAns ? Number(rawChosen) : -1;
+          const correctIdx = Number(q.ans);
+          const isOk = hasAns && chosen === correctIdx;
+          const statusCls = isOk
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : (hasAns ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-600');
+          const statusLabel = isOk ? '✓ Correct' : (hasAns ? '✗ Wrong' : 'Not answered');
+          const opts = q.options || [];
+          const chosenText = hasAns ? `${letters[chosen] || chosen + 1}. ${opts[chosen] ?? ''}` : 'Not answered';
+          const correctText = `${letters[correctIdx] || correctIdx + 1}. ${opts[correctIdx] ?? ''}`;
+          return `
+            <div class="rounded-2xl bg-white border border-slate-200 p-3.5 text-left space-y-2 shadow-sm">
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-[11px] font-black text-[#091530]">Q${idx + 1}.</span>
+                <span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${statusCls}">${statusLabel}</span>
+              </div>
+              ${q.imageUrl ? `<img src="${esc(q.imageUrl)}" alt="Question" class="w-full max-h-44 object-contain rounded-xl border border-slate-200 bg-slate-50" />` : ''}
+              <div class="text-xs font-bold text-[#091530] leading-relaxed whitespace-pre-line">${esc(q.q)}</div>
+              <div class="text-[11px] space-y-1 pt-1">
+                <div class="px-2.5 py-1.5 rounded-lg border ${statusCls}"><strong>Your Answer:</strong> ${esc(chosenText)}</div>
+                <div class="px-2.5 py-1.5 rounded-lg border bg-emerald-50 border-emerald-200 text-emerald-900"><strong>Correct Answer:</strong> ${esc(correctText)}</div>
+              </div>
             </div>
-            <div id="ebPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
-            ${!isAdminPreview ? `<p class="text-[10px] text-slate-500 mt-2 text-center font-semibold">View-Only Mode • Downloading, Printing &amp; Sharing are disabled.</p>` : ''}
           `;
-        } else if (secureEmbed) {
-          bodyHtml = `
-            <div class="flex items-center justify-between bg-[#091530] text-amber-300 rounded-xl px-3 py-2 mb-2.5 text-[10px] font-extrabold">
-              <span class="flex items-center gap-1.5"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> ${isAdminPreview ? 'ADMIN EBOOK PREVIEW' : 'PROTECTED VIEW-ONLY EBOOK'}</span>
-              <span class="font-mono text-slate-300">${shortTok}</span>
+        }).join('') || '<div class="text-xs text-slate-500 text-center py-4">No questions found.</div>';
+      }
+
+      function renderMockScheduleScreen(course) {
+        const tests = (db.mockTests || []).filter(t => t.courseId === course.id)
+          .sort((a, b) => Number(a.serialNo || 0) - Number(b.serialNo || 0));
+        const attempts = getMockAttemptMap();
+        const savedUser = getSavedMockUsername();
+
+        const rows = tests.map(t => {
+          const status = getMockTestStatus(t);
+          const attempt = attempts[t.id];
+          const badge = status === 'active'
+            ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase">Active</span>`
+            : status === 'ended'
+              ? `<span class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-extrabold uppercase">Ended</span>`
+              : `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold uppercase">Not Active</span>`;
+
+          let actionHtml = '';
+          if (status === 'active') {
+            if (attempt) {
+              actionHtml = `<div class="mt-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold text-center">Submitted! Score &amp; Rank will unlock at ${esc(formatIstDisplayTime(t.endTime))}.</div>`;
+            } else {
+              actionHtml = `<button type="button" data-start-mock="${t.id}" class="mt-3 w-full py-2.5 rounded-xl bg-[#f5b81b] text-[#091530] text-xs font-black transition hover:brightness-105">Start Exam</button>`;
+            }
+          } else if (status === 'ended') {
+            if (attempt) {
+              actionHtml = `<button type="button" data-view-mock-result="${t.id}" class="mt-3 w-full py-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black transition hover:bg-[#112554]">View Result &amp; Answer Sheet</button>`;
+            } else {
+              actionHtml = `<div class="mt-3 text-[11px] font-bold text-slate-400 text-center">Exam ended</div>`;
+            }
+          } else {
+            actionHtml = `<button type="button" disabled class="mt-3 w-full py-2.5 rounded-xl bg-slate-100 text-slate-400 text-xs font-bold cursor-not-allowed">Starts ${esc(t.date)} • ${esc(formatIstDisplayTime(t.startTime))}</button>`;
+          }
+
+          return `
+            <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2.5 py-1 rounded-lg bg-[#091530] text-[#f5b81b] text-[11px] font-black">#${esc(t.serialNo || 1)}</span>
+                ${badge}
+              </div>
+              <div class="mt-2.5 grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+                <div><span class="font-bold text-[#091530]">Date:</span> ${esc(t.date || 'TBA')}</div>
+                <div><span class="font-bold text-[#091530]">Marks:</span> ${esc(t.totalMarks || 0)}</div>
+                <div class="col-span-2"><span class="font-bold text-[#091530]">Time:</span> ${esc(formatIstDisplayTime(t.startTime))} – ${esc(formatIstDisplayTime(t.endTime))} IST</div>
+                <div class="col-span-2"><span class="font-bold text-[#091530]">Subjects:</span> ${esc(t.subjectsCovered || 'All Subjects')}</div>
+              </div>
+              ${actionHtml}
             </div>
-            <div class="relative w-full h-[62vh] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false">
-              <iframe src="${esc(secureEmbed)}" class="w-full h-full border-0" sandbox="allow-scripts allow-same-origin"></iframe>
-              ${!isAdminPreview ? `
-                <!-- Blocks top-right pop-out/download button on embedded Drive previews -->
-                <div class="absolute top-0 right-0 w-16 h-14 z-10 bg-transparent" title="View-Only Protected"></div>
-                <div class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-15 -rotate-12 text-xs font-black text-slate-900 tracking-widest uppercase">AAFANO GUIDE • VIEW-ONLY • NO DOWNLOAD</div>
+          `;
+        }).join('');
+
+        return `
+          <section class="space-y-4 animate-in">
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" id="backFromMockScheduleBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
+                </button>
+                <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                  <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                </button>
+              </div>
+              <div class="min-w-0">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">${esc(course.name)}</div>
+                <h2 class="text-lg font-black leading-tight">Mock Test Schedule</h2>
+              </div>
+            </div>
+            <div class="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Your Username / Roll No. (Private)</div>
+                <div class="text-xs font-black text-[#091530] truncate">${savedUser ? esc(savedUser) : 'Not set yet — asked before exam'}</div>
+              </div>
+              <button type="button" id="editMockUsernameBtn" class="px-3 py-1.5 rounded-xl bg-slate-100 text-[#091530] text-[11px] font-bold shrink-0">${savedUser ? 'Change' : 'Set'}</button>
+            </div>
+            <div class="space-y-3">
+              ${rows || '<div class="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500 font-semibold">No mock tests scheduled yet. Check back soon!</div>'}
+            </div>
+          </section>
+        `;
+      }
+
+      function renderMockExamScreen(course) {
+        const test = (db.mockTests || []).find(t => t.id === ui.activeMockExamId);
+        if (!test) { ui.activeMockExamId = null; return renderMockScheduleScreen(course); }
+        const qList = ui.mockExamOrder || [];
+        const totalQ = qList.length;
+        if (!totalQ) {
+          return `<div class="rounded-2xl bg-white p-6 text-center text-sm font-bold text-slate-600">No questions uploaded for this mock test yet.<br/><button type="button" id="backFromMockExamBtn" class="mt-3 px-4 py-2 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-bold">Back</button></div>`;
+        }
+        const curIdx = Math.min(Math.max(0, ui.mockExamIdx), totalQ - 1);
+        const qObj = qList[curIdx];
+        const chosen = ui.mockExamAnswers[qObj._origIdx];
+        const endMs = parseIstDateTime(test.date, test.endTime);
+        const remSec = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+        const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+        const ss = String(remSec % 60).padStart(2, '0');
+        const pct = Math.round(((curIdx + 1) / totalQ) * 100);
+        const letters = ['A', 'B', 'C', 'D'];
+
+        return `
+          <section class="rounded-3xl bg-white border border-slate-200 shadow-xl overflow-hidden animate-in">
+            <div class="bg-[#091530] text-white px-4 py-3 flex items-center justify-between gap-2">
+              <div class="text-sm font-black">Q ${curIdx + 1} / ${totalQ}</div>
+              <div id="mockTimerBadge" class="px-3 py-1 rounded-full bg-[#f5b81b] text-[#091530] text-xs font-black">${mm}:${ss}</div>
+            </div>
+            <div class="p-4 space-y-4">
+              <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full bg-[#f5b81b] transition-all" style="width:${pct}%"></div>
+              </div>
+              ${qObj.imageUrl ? `<img src="${esc(qObj.imageUrl)}" alt="Question Diagram" class="w-full max-h-60 object-contain rounded-2xl border border-slate-200 bg-slate-50" />` : ''}
+              <div class="text-sm sm:text-base font-extrabold text-[#091530] leading-relaxed whitespace-pre-line">${esc(qObj.q)}</div>
+              <div class="space-y-2.5">
+                ${(qObj.options || []).map((opt, oi) => {
+                  const sel = chosen === oi;
+                  return `
+                    <button type="button" data-mock-opt="${oi}" data-mock-orig="${qObj._origIdx}" class="w-full text-left px-4 py-3.5 rounded-2xl border-2 flex items-center gap-3 transition ${sel ? 'border-[#f5b81b] bg-amber-50 text-[#091530]' : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'}">
+                      <span class="w-7 h-7 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${sel ? 'bg-[#f5b81b] text-[#091530]' : 'bg-slate-100 text-slate-600'}">${letters[oi] || oi + 1}</span>
+                      <span class="text-sm font-bold leading-snug">${esc(opt)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-2">
+                <button type="button" id="mockPrevBtn" ${curIdx === 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-extrabold ${curIdx === 0 ? 'text-slate-300' : 'text-[#091530] hover:bg-slate-50'}">Previous</button>
+                <button type="button" id="mockPaletteToggleBtn" class="px-3.5 py-2.5 rounded-xl bg-slate-100 text-[#091530] text-xs font-extrabold">1–${totalQ}</button>
+                ${curIdx < totalQ - 1
+                  ? `<button type="button" id="mockNextBtn" class="px-5 py-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black">Next →</button>`
+                  : `<button type="button" id="mockSubmitBtn" class="px-5 py-2.5 rounded-xl bg-[#f5b81b] text-[#091530] text-xs font-black">Submit Exam</button>`
+                }
+              </div>
+              ${ui.mockExamPaletteOpen ? `
+                <div class="pt-2 border-t border-slate-200">
+                  <div class="grid grid-cols-6 gap-2">
+                    ${qList.map((q, qi) => {
+                      const ansDone = ui.mockExamAnswers[q._origIdx] !== undefined;
+                      return `<button type="button" data-mock-jump="${qi}" class="py-2 rounded-lg text-xs font-black ${qi === curIdx ? 'ring-2 ring-[#f5b81b]' : ''} ${ansDone ? 'bg-[#091530] text-[#f5b81b]' : 'bg-slate-100 text-slate-600'}">${qi + 1}</button>`;
+                    }).join('')}
+                  </div>
+                  <button type="button" id="mockSubmitFromPaletteBtn" class="mt-3 w-full py-2.5 rounded-xl bg-[#f5b81b] text-[#091530] text-xs font-black">Submit Exam Now</button>
+                </div>
               ` : ''}
             </div>
-            ${!isAdminPreview ? `<p class="text-[10px] text-slate-500 mt-2 text-center font-semibold">View-Only Mode • Downloading, Printing &amp; Sharing are disabled.</p>` : ''}
-          `;
-        } else {
-          bodyHtml = `
-            <div class="flex items-center justify-between bg-[#091530] text-amber-300 rounded-xl px-3 py-2 mb-2.5 text-[10px] font-extrabold">
-              <span class="flex items-center gap-1.5"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> IN-APP EBOOK READER</span>
-              <span class="font-mono text-slate-300">${shortTok}</span>
+          </section>
+        `;
+      }
+
+      async function submitMockExam(testId, autoSubmitted = false) {
+        const test = (db.mockTests || []).find(t => t.id === testId);
+        if (!test) return;
+        const attempts = getMockAttemptMap();
+        if (attempts[testId]) return;
+        const qs = test.questions || [];
+        let correct = 0;
+        qs.forEach((q, idx) => {
+          if (ui.mockExamAnswers[idx] === Number(q.ans)) correct += 1;
+        });
+        const totalMarks = Number(test.totalMarks || qs.length || 1);
+        const score = qs.length ? Math.round((correct / qs.length) * totalMarks * 100) / 100 : 0;
+        const startedAt = Number(ui.mockExamStartedAt || Date.now());
+        const timeSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+        const devId = getAnonMockDeviceId();
+        const username = getSavedMockUsername() || devId.slice(0, 10);
+        const savedAnswers = Object.assign({}, ui.mockExamAnswers);
+
+        attempts[testId] = { score, totalMarks, timeSec, submittedAt: Date.now(), synced: false, deviceId: devId, username, answers: savedAnswers };
+        saveMockAttemptMap(attempts);
+        if (window._mockTimerInterval) { clearInterval(window._mockTimerInterval); window._mockTimerInterval = null; }
+        ui.activeMockExamId = null;
+        ui.mockExamPaletteOpen = false;
+        showToast(autoSubmitted ? `Time up! Submitted. Score & Rank unlock at ${formatIstDisplayTime(test.endTime)}.` : `Submitted! Score & Rank unlock at ${formatIstDisplayTime(test.endTime)}.`, 'check-circle');
+        render();
+        await syncMockResultToSupabase(testId, attempts[testId]);
+      }
+
+      async function syncMockResultToSupabase(testId, rec) {
+        const cfg = getCloudConfig();
+        if (!cfg || !cfg.url || !cfg.key) return;
+        try {
+          const res = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/mock_results`, {
+            method: 'POST',
+            headers: buildSupabaseHeaders(cfg.key, { 'Content-Type': 'application/json', 'Prefer': 'resolution=ignore-duplicates' }),
+            body: JSON.stringify({
+              test_id: testId,
+              device_id: rec.deviceId || getAnonMockDeviceId(),
+              username: rec.username || getSavedMockUsername() || 'student',
+              score: Number(rec.score),
+              total_marks: Number(rec.totalMarks),
+              time_sec: Number(rec.timeSec),
+              answers: rec.answers || {}
+            })
+          });
+          if (res.ok) {
+            const map = getMockAttemptMap();
+            if (map[testId]) { map[testId].synced = true; saveMockAttemptMap(map); }
+          }
+        } catch (e) {}
+      }
+
+      async function fetchMockRank(testId) {
+        const attempts = getMockAttemptMap();
+        const mine = attempts[testId];
+        if (!mine) return null;
+        if (!mine.synced) await syncMockResultToSupabase(testId, mine);
+        const cfg = getCloudConfig();
+        if (!cfg || !cfg.url || !cfg.key) return 1;
+        const devId = mine.deviceId || getAnonMockDeviceId();
+        try {
+          const rpcRes = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/rpc/get_my_mock_result`, {
+            method: 'POST',
+            headers: buildSupabaseHeaders(cfg.key, { 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ p_test_id: testId, p_device_id: devId })
+          });
+          if (rpcRes.ok) {
+            const data = await rpcRes.json();
+            const row = Array.isArray(data) ? data[0] : data;
+            if (row && row.my_rank != null) return Number(row.my_rank);
+          }
+          return null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function renderMockResultScreen(course) {
+        const test = (db.mockTests || []).find(t => t.id === ui.activeMockResultId);
+        const attempt = test ? getMockAttemptMap()[test.id] : null;
+        if (!test || !attempt) { ui.activeMockResultId = null; return renderMockScheduleScreen(course); }
+        const rankText = ui.activeMockRankValue != null ? String(ui.activeMockRankValue) : '...';
+        const answerSheetHtml = renderMockAnswerSheetHtml(test.questions || [], attempt.answers || {});
+        return `
+          <section class="space-y-4 animate-in">
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-5 shadow-xl border-2 border-[#f5b81b] space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" id="backFromMockResultBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
+                </button>
+                <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                  <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                </button>
+              </div>
+              <div class="text-center">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#f5b81b]">Mock Test #${esc(test.serialNo || 1)} Result</div>
+                <div class="grid grid-cols-2 gap-3 mt-4">
+                  <div class="rounded-2xl bg-white/10 p-4 border border-white/15">
+                    <div class="text-[11px] font-bold text-slate-300 uppercase">Score</div>
+                    <div class="text-3xl font-black text-white mt-1">${esc(attempt.score)} / ${esc(attempt.totalMarks)}</div>
+                  </div>
+                  <div class="rounded-2xl bg-white/10 p-4 border border-white/15">
+                    <div class="text-[11px] font-bold text-slate-300 uppercase">Rank</div>
+                    <div class="text-3xl font-black text-[#f5b81b] mt-1">${esc(rankText)}</div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="text-xs text-slate-500 mb-2">By <strong class="text-[#091530]">${esc(eb.author || 'Aafano Guide')}</strong> • ${esc(eb.subject)}</div>
-            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-800 whitespace-pre-line leading-relaxed font-medium select-none" oncontextmenu="return false" oncopy="return false">${esc(eb.content || eb.description || 'Upload a PDF eBook in Admin Panel → eBooks to display the full book here.')}</div>
-            <p class="text-[10px] text-slate-400 mt-2.5 text-center">View-Only Protected Reader • Aafano Guide Library</p>
+            <div class="space-y-2.5">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Your Answer Sheet</div>
+              ${answerSheetHtml}
+            </div>
+          </section>
+        `;
+      }
+
+      function renderPaidCoursePage(courseId) {
+        const course = db.courses.find(c => c.id === courseId);
+        if (!course) { ui.activePaidCourseId = null; return renderCoursesView(); }
+        const publishedCourseMats = (db.studyMaterials || []).filter(m => m.courseId === courseId && m.published !== false);
+
+        if (ui.activeMockExamId) return renderMockExamScreen(course);
+        if (ui.activeMockResultId) return renderMockResultScreen(course);
+        if (ui.showMockSchedule) return renderMockScheduleScreen(course);
+
+        const matSubjects = Array.isArray(course.materialSubjects) ? course.materialSubjects : [];
+        if (ui.activeCourseSubjectId && !ui.activeMaterialFolder) {
+          const subObj = matSubjects.find(s => s.id === ui.activeCourseSubjectId);
+          if (subObj) return renderSubjectMaterialsGrid(course, subObj, publishedCourseMats);
+          ui.activeCourseSubjectId = null;
+        }
+        if (ui.activeMaterialFolder) {
+          const fMeta = MATERIAL_FOLDERS.find(f => f.id === ui.activeMaterialFolder) || MATERIAL_FOLDERS[0];
+          const items = publishedCourseMats.filter(m => m.folder === ui.activeMaterialFolder && (!ui.materialSelectedSubject || m.subject === ui.materialSelectedSubject));
+          const listHtml = items.map(item => `
+            <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-sm font-extrabold text-[#091530] truncate">${esc(item.title)}</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${esc(item.subject || '')}${item.topic ? ' • ' + esc(item.topic) : (item.chapter ? ' • ' + esc(item.chapter) : '')}</div>
+              </div>
+              <button type="button" data-view-mat="${item.id}" class="px-3.5 py-2 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black shrink-0">Open</button>
+            </div>
+          `).join('') || '<div class="rounded-2xl bg-white border border-slate-200 p-5 text-center text-xs text-slate-500 font-semibold">Coming soon.</div>';
+          return `
+            <section class="space-y-4 animate-in">
+              <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <button type="button" id="backFromFolderListBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
+                  </button>
+                  <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                    <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                  </button>
+                </div>
+                <h2 class="text-lg font-black leading-tight">${esc(fMeta.name)}${ui.materialSelectedSubject ? ' • ' + esc(ui.materialSelectedSubject) : ''}</h2>
+              </div>
+              <div class="space-y-2.5">${listHtml}</div>
+            </section>
           `;
         }
 
-        openModal(`
-          <div class="bg-[#091530] text-white px-5 py-3.5 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="text-[10px] font-bold uppercase text-[#f5b81b]">eBook Reader • ${esc(eb.subject)}</div>
-              <h3 class="text-sm font-extrabold truncate">${esc(eb.title)}</h3>
+        const gradients = [
+          'from-[#1D4ED8] to-[#3B82F6] shadow-blue-500/25',
+          'from-[#047857] to-[#10B981] shadow-emerald-500/25',
+          'from-[#C2410C] to-[#F59E0B] shadow-amber-500/25',
+          'from-[#9F1239] to-[#E11D48] shadow-rose-500/25',
+          'from-[#3730A3] to-[#6366F1] shadow-indigo-500/25',
+          'from-[#0F766E] to-[#14B8A6] shadow-teal-500/25'
+        ];
+        const subIcons = ['book-open', 'flask-conical', 'calculator', 'heart-pulse', 'globe', 'layers'];
+        const subjectTiles = matSubjects.map((s, idx) => `
+          <button type="button" data-open-course-subject="${s.id}" class="text-left rounded-3xl bg-gradient-to-br ${gradients[idx % gradients.length]} text-white p-4 min-h-[118px] shadow-lg flex flex-col justify-between transition active:scale-[0.98] hover:brightness-105">
+            <div class="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+              <i data-lucide="${subIcons[idx % subIcons.length]}" class="w-5 h-5 text-white"></i>
             </div>
-            <button type="button" id="closeModalBtn" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
-          </div>
-          <div class="p-4 overflow-y-auto">${bodyHtml}</div>
-        `);
-        document.getElementById('closeModalBtn').onclick = closeModal;
-        if (pendingEbPdf) renderPdfCanvasReader(pendingEbPdf.mountId, pendingEbPdf.src, pendingEbPdf.wm);
-      }
+            <div class="text-sm font-black leading-snug mt-3">${esc(s.name)}</div>
+          </button>
+        `).join('');
 
-      function openBuyEbookModal(ebookId) {
-        const eb = (db.ebooks || []).find(x => x.id === ebookId);
-        if (!eb) return;
-        const cName = db.courses.find(c => c.id === eb.courseId)?.name || '';
-        const upi = db.settings.upiId || 'aafanoguide@upi';
-        const priceNum = Number(eb.price || 99);
-        const upiLink = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent('Aafano Guide')}&am=${priceNum}&cu=INR&tn=${encodeURIComponent(eb.title)}`;
-        const waMsg = encodeURIComponent(`Hello Aafano Guide! I want to buy the eBook *${eb.title}* (₹${priceNum}) under ${cName}.`);
-        const waUrl = `https://wa.me/${db.settings.whatsappNumber.replace(/\D/g, '')}?text=${waMsg}`;
+        return `
+          <section class="space-y-4 animate-in">
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-5 shadow-xl border border-amber-400/35">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <button type="button" id="backToCoursesBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
+                </button>
+                <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                  <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                </button>
+              </div>
+              <div class="min-w-0">
+                <span class="inline-block px-2.5 py-0.5 rounded-full bg-white/15 text-[#f5b81b] text-[10px] font-extrabold uppercase tracking-wider">${esc(course.badge)}</span>
+                <h2 class="text-xl font-black mt-2 leading-snug">${esc(course.name)}</h2>
+              </div>
+              <button type="button" id="paidPagePlayMarkpotiBtn" class="mt-4 w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] hover:brightness-105 text-[#091530] font-black text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition">
+                <i data-lucide="crown" class="w-5 h-5"></i>
+                <span>Start Markpoti MCQ Quiz</span>
+              </button>
+            </div>
 
-        openModal(`
-          <div class="bg-[#091530] text-white px-5 py-4 flex items-center justify-between">
-            <div class="min-w-0">
-              <div class="text-[10px] font-bold uppercase text-[#f5b81b]">Paid eBook • ₹${priceNum}</div>
-              <h3 class="text-sm font-extrabold truncate">${esc(eb.title)}</h3>
+            <div>
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1 mb-2.5">Subjects</div>
+              <div class="grid grid-cols-2 gap-3">
+                ${subjectTiles || '<div class="col-span-2 rounded-2xl bg-white border border-slate-200 p-4 text-xs text-slate-500 text-center">Add Course Material subjects in Admin → Materials.</div>'}
+              </div>
             </div>
-            <button type="button" id="closeModalBtn" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
-          </div>
-          <div class="p-5 space-y-3">
-            <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-950">
-              Purchase this eBook for <strong>₹${priceNum}</strong>, or unlock the full <strong>${esc(cName)}</strong> Paid Course to get all its eBooks automatically.
+
+            <div class="rounded-3xl bg-[#091530] text-white p-4 shadow-lg border border-amber-400/25 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-2xl bg-white/10 flex items-center justify-center shrink-0">
+                  <i data-lucide="clipboard-check" class="w-5 h-5 text-[#f5b81b]"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-sm font-black leading-tight">Mock Test</div>
+                  <div class="text-[11px] text-amber-300/90 mt-0.5">Twice a Week Exam Schedule</div>
+                </div>
+              </div>
+              <button type="button" id="openMockScheduleBtn" class="shrink-0 px-4 py-2.5 rounded-xl bg-[#f5b81b] hover:brightness-105 text-[#091530] text-xs font-black transition">View Tests</button>
             </div>
-            <a href="${upiLink}" class="w-full py-3 rounded-xl bg-[#091530] text-[#f5b81b] font-extrabold text-xs flex items-center justify-center gap-2"><i data-lucide="smartphone" class="w-4 h-4"></i> Pay ₹${priceNum} via UPI</a>
-            <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="w-full py-3 rounded-xl bg-[#16c15b] text-white font-extrabold text-xs flex items-center justify-center gap-2"><i data-lucide="message-circle" class="w-4 h-4"></i> Buy / Send Receipt on WhatsApp</a>
-            <button type="button" id="ebUnlockCourseBtn" class="w-full py-2.5 rounded-xl bg-slate-100 text-[#091530] font-extrabold text-xs">Already Have Course Access Code? Unlock</button>
-          </div>
-        `);
-        document.getElementById('closeModalBtn').onclick = closeModal;
-        document.getElementById('ebUnlockCourseBtn').onclick = () => openUnlockModal(eb.courseId);
+          </section>
+        `;
       }
 
       function renderEbooksView() {
@@ -2382,7 +2534,7 @@
                 </span>
                 ${mats.mcqPdfLink
                   ? `<a href="${esc(mats.mcqPdfLink)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold">Open PDF</a>`
-                  : `<span class="text-[11px] font-semibold text-slate-400">Add link in Admin</span>`
+                  : `<span class="text-[11px] font-semibold text-slate-400">Coming soon</span>`
                 }
               </div>
 
@@ -2395,7 +2547,7 @@
                 </span>
                 ${mats.recordedVideoLink
                   ? `<a href="${esc(mats.recordedVideoLink)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-extrabold">Watch</a>`
-                  : `<span class="text-[11px] font-semibold text-slate-400">Add link in Admin</span>`
+                  : `<span class="text-[11px] font-semibold text-slate-400">Coming soon</span>`
                 }
               </div>
 
@@ -3677,8 +3829,82 @@
               <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 px-1">Scheduled Mock Tests (${db.mockTests.length})</div>
               ${listHtml}
             </div>
+            <div class="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-sm font-black text-[#091530]">Live Results &amp; Student Search</div>
+                <button type="button" id="loadAllMockResultsBtn" class="px-3 py-1.5 rounded-xl bg-[#091530] text-[#f5b81b] text-[11px] font-black">Load Results</button>
+              </div>
+              <input id="mockSearchUserInput" type="text" value="${esc(ui.mockSearchUsername || '')}" placeholder="Search Username / Roll No. across all tests..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs" />
+              <div id="adminMockResultsHost" class="space-y-2.5">${renderAdminMockResultsInner()}</div>
+            </div>
           </div>
         `;
+      }
+
+      function renderAdminMockResultsInner() {
+        const allRows = Array.isArray(ui.adminMockResultsCache) ? ui.adminMockResultsCache : null;
+        if (!allRows) return '<div class="text-xs text-slate-400 italic">Tap "Load Results" to fetch live submissions from Supabase.</div>';
+        if (!allRows.length) return '<div class="text-xs text-slate-400 italic">No student submissions found yet.</div>';
+        const q = (ui.mockSearchUsername || '').trim().toLowerCase();
+        const byTest = {};
+        allRows.forEach(r => {
+          if (!byTest[r.test_id]) byTest[r.test_id] = [];
+          byTest[r.test_id].push(r);
+        });
+        Object.values(byTest).forEach(arr => arr.sort((a, b) => Number(b.score) - Number(a.score) || Number(a.time_sec) - Number(b.time_sec)));
+
+        if (q) {
+          const hits = allRows.filter(r => String(r.username || r.device_id || '').toLowerCase().includes(q));
+          if (!hits.length) return `<div class="text-xs text-rose-600 font-semibold">No records found for "${esc(ui.mockSearchUsername)}".</div>`;
+          return `
+            <div class="text-[11px] font-extrabold text-[#091530]">Found ${hits.length} Mock Test record${hits.length > 1 ? 's' : ''}</div>
+            ${hits.map(r => {
+              const t = (db.mockTests || []).find(x => x.id === r.test_id);
+              const rankArr = byTest[r.test_id] || [];
+              const rnk = rankArr.findIndex(x => x.device_id === r.device_id) + 1;
+              return `
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-black text-[#091530]">${esc(r.username || r.device_id)} — Test #${esc(t?.serialNo || r.test_id)}</div>
+                    <div class="text-slate-600">Score: <strong>${esc(r.score)} / ${esc(r.total_marks)}</strong> • Rank: <strong>#${rnk || '-'}</strong> • ${esc(t?.date || '')}</div>
+                  </div>
+                  <button type="button" data-admin-view-sheet="${esc(r.test_id)}|${esc(r.device_id)}" class="px-2.5 py-1.5 rounded-lg bg-[#091530] text-[#f5b81b] text-[10px] font-black shrink-0">View Sheet</button>
+                </div>
+              `;
+            }).join('')}
+          `;
+        }
+
+        return Object.entries(byTest).map(([tid, arr]) => {
+          const t = (db.mockTests || []).find(x => x.id === tid);
+          const scores = arr.map(x => Number(x.score || 0));
+          const hi = Math.max(...scores), lo = Math.min(...scores);
+          const avg = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1);
+          return `
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+              <div class="flex items-center justify-between text-xs font-black text-[#091530]">
+                <span>Mock Test #${esc(t?.serialNo || tid)}</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]">Submitted: ${arr.length}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                <div class="rounded-lg bg-white border border-slate-200 py-1.5"><span class="text-slate-500 block">High</span><strong class="text-[#091530]">${hi}</strong></div>
+                <div class="rounded-lg bg-white border border-slate-200 py-1.5"><span class="text-slate-500 block">Avg</span><strong class="text-[#091530]">${avg}</strong></div>
+                <div class="rounded-lg bg-white border border-slate-200 py-1.5"><span class="text-slate-500 block">Low</span><strong class="text-[#091530]">${lo}</strong></div>
+              </div>
+              <div class="space-y-1">
+                ${arr.map((r, ri) => `
+                  <div class="flex items-center justify-between gap-2 bg-white rounded-xl px-2.5 py-1.5 border border-slate-100 text-[11px]">
+                    <span class="truncate"><strong class="text-[#091530]">#${ri + 1}</strong> ${esc(r.username || r.device_id)}</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <span class="font-black text-[#091530]">${esc(r.score)}/${esc(r.total_marks)}</span>
+                      <button type="button" data-admin-view-sheet="${esc(tid)}|${esc(r.device_id)}" class="px-2 py-0.5 rounded-md bg-[#091530] text-[#f5b81b] text-[10px] font-bold">Sheet</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }).join('');
       }
 
       function renderAdminReportsTab() {
@@ -4533,7 +4759,8 @@
       function renderAdminMaterialsTab() {
         const course = db.courses.find(c => c.id === ui.adminMatCourseId) || db.courses[0];
         if (course) ui.adminMatCourseId = course.id;
-        const subjects = course?.subjects || [];
+        if (course && !Array.isArray(course.materialSubjects)) course.materialSubjects = [];
+        const subjects = course?.materialSubjects || [];
         const fMeta = MATERIAL_FOLDERS.find(f => f.id === ui.adminMatFolder) || MATERIAL_FOLDERS[0];
         const editItem = ui.editingMaterialId ? (db.studyMaterials || []).find(m => m.id === ui.editingMaterialId) : null;
         const folderItems = (db.studyMaterials || []).filter(m => m.courseId === ui.adminMatCourseId && m.folder === ui.adminMatFolder);
@@ -4668,6 +4895,45 @@
             </div>
           </div>
 
+          <div class="rounded-3xl bg-[#091530] text-white px-4 py-3 shadow-sm flex items-center justify-between gap-2">
+            <h3 class="text-sm font-black">Admin Panel — Course Materials</h3>
+            <button type="button" data-go-home="1" class="px-2.5 py-1 rounded-full bg-[#f5b81b] text-[#091530] text-[10px] font-black inline-flex items-center gap-1"><i data-lucide="home" class="w-3 h-3"></i> Home</button>
+          </div>
+          <div class="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+            <div class="text-sm font-extrabold text-[#091530]">Material Subjects &amp; Topics</div>
+            <div class="flex gap-2">
+              <input id="newMatSubInput" type="text" placeholder="New Subject Name..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <button type="button" id="addMatSubBtn" class="px-3.5 py-2 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black shrink-0">+ Add</button>
+            </div>
+            <div class="space-y-2">
+              ${subjects.map(ms => {
+                const mTopics = Array.isArray(ms.topics) ? ms.topics : [];
+                return `
+                  <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-extrabold text-[#091530] truncate">${esc(ms.name)}</span>
+                      <div class="flex gap-1 shrink-0">
+                        <button type="button" data-edit-mat-sub="${ms.id}" class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold">Edit</button>
+                        <button type="button" data-del-mat-sub="${ms.id}" class="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-bold">Del</button>
+                      </div>
+                    </div>
+                    <div class="space-y-1 pl-2 border-l-2 border-slate-200">
+                      ${mTopics.map(mt => `
+                        <div class="flex items-center justify-between gap-2 text-[11px] bg-white rounded-lg px-2 py-1 border border-slate-100">
+                          <span class="text-slate-700 font-semibold truncate">${esc(mt.name)}</span>
+                          <div class="flex gap-1 shrink-0">
+                            <button type="button" data-edit-mat-topic="${ms.id}|${mt.id}" class="text-blue-700 font-bold px-1.5">Edit</button>
+                            <button type="button" data-del-mat-topic="${ms.id}|${mt.id}" class="text-rose-600 font-bold px-1.5">Del</button>
+                          </div>
+                        </div>
+                      `).join('')}
+                      <button type="button" data-add-mat-topic="${ms.id}" class="text-[11px] font-bold text-[#091530] px-2 py-1 rounded-lg border border-dashed border-slate-300 hover:bg-white w-full text-left">+ Add Topic / Chapter</button>
+                    </div>
+                  </div>
+                `;
+              }).join('') || '<div class="text-xs text-slate-400 italic">No Course Material subjects yet. Add one above.</div>'}
+            </div>
+          </div>
           <div class="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-[#091530]">${editItem ? `Edit in Folder ${fMeta.num}: ${esc(fMeta.name)}` : `Folder ${fMeta.num}: Add to ${esc(fMeta.name)}`}</h3>
@@ -4750,8 +5016,9 @@
                   </div>
                   <div class="flex items-center gap-1.5 pt-1">
                     <button type="button" data-toggle-pub="${item.id}" class="flex-1 py-1.5 px-2 rounded-xl text-[11px] font-extrabold ${isPub ? 'bg-amber-100 text-amber-900' : 'bg-emerald-600 text-white'}">${isPub ? 'Unpublish' : 'Publish'}</button>
-                    <button type="button" data-edit-mat="${item.id}" class="py-1.5 px-3 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-[#091530]">Edit</button>
-                    <button type="button" data-del-mat="${item.id}" class="py-1.5 px-3 rounded-xl bg-rose-50 text-[11px] font-bold text-rose-600">Del</button>
+                    <button type="button" data-prev-mat="${item.id}" class="py-1.5 px-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-[11px] font-extrabold">Preview</button>
+                    <button type="button" data-edit-mat="${item.id}" class="py-1.5 px-2.5 rounded-xl bg-blue-50 text-blue-700 text-[11px] font-bold">Edit</button>
+                    <button type="button" data-del-mat="${item.id}" class="py-1.5 px-2.5 rounded-xl bg-rose-50 text-[11px] font-bold text-rose-600">Del</button>
                   </div>
                 </div>
               `;
@@ -5208,8 +5475,151 @@
         document.querySelectorAll('[data-mat-filter]').forEach(btn => {
           btn.onclick = () => { ui.materialSubjectFilter = btn.dataset.matFilter; render(); };
         });
+        document.querySelectorAll('[data-prev-mat]').forEach(btn => {
+          btn.onclick = () => { playTone('click'); openMaterialViewer(btn.dataset.prevMat, true); };
+        });
+        const addMatSubBtn = document.getElementById('addMatSubBtn');
+        if (addMatSubBtn) {
+          addMatSubBtn.onclick = () => {
+            const name = (document.getElementById('newMatSubInput')?.value || '').trim();
+            if (!name) { showToast('Enter a Subject name', 'alert-circle'); return; }
+            const c = db.courses.find(x => x.id === ui.adminMatCourseId);
+            if (!c) return;
+            if (!Array.isArray(c.materialSubjects)) c.materialSubjects = [];
+            c.materialSubjects.push({ id: uid('msub'), name, topics: [] });
+            saveState(); showToast('Material Subject added!'); render();
+          };
+        }
+        document.querySelectorAll('[data-edit-mat-sub]').forEach(btn => {
+          btn.onclick = () => {
+            const c = db.courses.find(x => x.id === ui.adminMatCourseId);
+            const ms = (c?.materialSubjects || []).find(x => x.id === btn.dataset.editMatSub);
+            if (!ms) return;
+            const nv = prompt('Rename Material Subject:', ms.name);
+            if (nv && nv.trim()) { ms.name = nv.trim(); saveState(); showToast('Updated!'); render(); }
+          };
+        });
+        document.querySelectorAll('[data-del-mat-sub]').forEach(btn => {
+          btn.onclick = () => {
+            if (!confirm('Delete this Course Material Subject?')) return;
+            const c = db.courses.find(x => x.id === ui.adminMatCourseId);
+            if (!c) return;
+            c.materialSubjects = (c.materialSubjects || []).filter(x => x.id !== btn.dataset.delMatSub);
+            saveState(); showToast('Deleted'); render();
+          };
+        });
+        document.querySelectorAll('[data-add-mat-topic]').forEach(btn => {
+          btn.onclick = () => {
+            const c = db.courses.find(x => x.id === ui.adminMatCourseId);
+            const ms = (c?.materialSubjects || []).find(x => x.id === btn.dataset.addMatTopic);
+            if (!ms) return;
+            const nv = prompt('New Topic / Chapter name:');
+            if (!nv || !nv.trim()) return;
+            if (!Array.isArray(ms.topics)) ms.topics = [];
+            ms.topics.push({ id: uid('mtop'), name: nv.trim() });
+            saveState(); showToast('Topic added!'); render();
+          };
+        });
+        document.querySelectorAll('[data-edit-mat-topic]').forEach(btn => {
+          btn.onclick = () => {
+            const [sid, tid] = btn.dataset.editMatTopic.split('|');
+            const c = db.courses.find(x => x.id === ui.adminMatCourseId);
+            const ms = (c?.materialSubjects || []).find(x => x.id === sid);
+            const mt = (ms?.topics || []).find(x => x.id === tid);
+            if (!mt) return;
+            const nv = prompt('Rename Topic / Chapter:', mt.name);
+            if (nv && nv.trim()) { mt.name = nv.trim(); saveState(); showToast('Updated!'); render(); }
+          };
+        });
+        document.querySelectorAll('[data-del-mat-topic]').forEach(btn => {
+          btn.onclick = () => {
+            if (!confirm('Delete this Topic / Chapter?')) return;
+            const [sid, tid] = btn.dataset.delMatTopic.split('|');
+            const c = db.courses.find(x => x.id === ui.adminMatCourseId);
+            const ms = (c?.materialSubjects || []).find(x => x.id === sid);
+            if (!ms) return;
+            ms.topics = (ms.topics || []).filter(x => x.id !== tid);
+            saveState(); showToast('Deleted'); render();
+          };
+        });
+        document.querySelectorAll('[data-go-home]').forEach(btn => {
+          btn.onclick = () => {
+            playTone('click');
+            ui.activePaidCourseId = null;
+            ui.activeCourseSubjectId = null;
+            ui.activeMaterialFolder = null;
+            ui.showMockSchedule = false;
+            ui.activeMockExamId = null;
+            ui.activeMockResultId = null;
+            ui.activeTab = 'courses';
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+        });
+        document.querySelectorAll('[data-open-course-subject]').forEach(btn => {
+          btn.onclick = () => { ui.activeCourseSubjectId = btn.dataset.openCourseSubject; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+        });
+        const backToCourseSubjectsBtn = document.getElementById('backToCourseSubjectsBtn');
+        if (backToCourseSubjectsBtn) backToCourseSubjectsBtn.onclick = () => { ui.activeCourseSubjectId = null; render(); };
+        const backFromFolderListBtn = document.getElementById('backFromFolderListBtn');
+        if (backFromFolderListBtn) backFromFolderListBtn.onclick = () => { ui.activeMaterialFolder = null; render(); };
+        document.querySelectorAll('[data-open-subject-mat]').forEach(btn => {
+          btn.onclick = () => { ui.activeMaterialFolder = btn.dataset.openSubjectMat; ui.materialSelectedSubject = btn.dataset.subjectName; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+        });
+        const openMockScheduleBtn = document.getElementById('openMockScheduleBtn');
+        if (openMockScheduleBtn) openMockScheduleBtn.onclick = () => { ui.showMockSchedule = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+        const backFromMockScheduleBtn = document.getElementById('backFromMockScheduleBtn');
+        if (backFromMockScheduleBtn) backFromMockScheduleBtn.onclick = () => { ui.showMockSchedule = false; render(); };
+        const loadAllMockResultsBtn = document.getElementById('loadAllMockResultsBtn');
+        if (loadAllMockResultsBtn) {
+          loadAllMockResultsBtn.onclick = async () => {
+            const cfg = getCloudConfig();
+            if (!cfg || !cfg.url || !cfg.key) { showToast('Connect Supabase first in Settings.', 'alert-circle'); return; }
+            loadAllMockResultsBtn.textContent = 'Loading...';
+            try {
+              const res = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/mock_results?select=*&order=created_at.desc`, { headers: buildSupabaseHeaders(cfg.key) });
+              if (!res.ok) throw new Error('Could not read mock_results (check Admin RLS / login)');
+              ui.adminMockResultsCache = await res.json();
+              showToast(`Loaded ${ui.adminMockResultsCache.length} submission(s)!`);
+            } catch (err) {
+              showToast(err.message || 'Load failed', 'alert-circle');
+            }
+            render();
+          };
+        }
+        const mockSearchUserInput = document.getElementById('mockSearchUserInput');
+        if (mockSearchUserInput) {
+          mockSearchUserInput.oninput = (e) => {
+            ui.mockSearchUsername = e.target.value;
+            const host = document.getElementById('adminMockResultsHost');
+            if (host) {
+              host.innerHTML = renderAdminMockResultsInner();
+              host.querySelectorAll('[data-admin-view-sheet]').forEach(bindAdminSheetBtn);
+            }
+          };
+        }
+        function bindAdminSheetBtn(btn) {
+          btn.onclick = () => {
+            const [tid, devId] = btn.dataset.adminViewSheet.split('|');
+            const rec = (ui.adminMockResultsCache || []).find(r => r.test_id === tid && r.device_id === devId);
+            const t = (db.mockTests || []).find(x => x.id === tid);
+            if (!rec) return;
+            openModal(`
+              <div class="bg-[#091530] text-white px-5 py-3.5 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10px] font-bold uppercase text-[#f5b81b]">Answer Sheet • Test #${esc(t?.serialNo || tid)}</div>
+                  <h3 class="text-sm font-extrabold truncate">${esc(rec.username || rec.device_id)} (${esc(rec.score)}/${esc(rec.total_marks)})</h3>
+                </div>
+                <button type="button" id="closeModalBtn" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <div class="p-4 overflow-y-auto space-y-2.5">${renderMockAnswerSheetHtml(t?.questions || [], rec.answers || {})}</div>
+            `);
+            document.getElementById('closeModalBtn').onclick = closeModal;
+          };
+        }
+        document.querySelectorAll('[data-admin-view-sheet]').forEach(bindAdminSheetBtn);
         document.querySelectorAll('[data-view-mat]').forEach(btn => {
-          btn.onclick = () => { playTone('click'); openMaterialViewer(btn.dataset.viewMat); };
+          btn.onclick = () => { playTone('click'); openMaterialViewer(btn.dataset.viewMat, true); };
         });
 
         // Admin -> Materials (Independent 5-Folder Management: Add, Edit, Delete, Upload, Publish/Unpublish)

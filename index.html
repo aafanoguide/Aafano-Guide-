@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aafano Guide — ASSAM | Paid Courses &amp; MCQ Quiz Markpoti</title>
   <meta name="theme-color" content="#091530" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,8 +16,8 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-      anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -1539,39 +1539,48 @@
             loadingTask = window.pdfjsLib.getDocument({ url: pdfSrc });
           }
           const pdfDoc = await loadingTask.promise;
-          let zoomScale = 1.35;
+          let fitWidth = Math.max(260, (mount.clientWidth || 340) - 24);
+          let zoomPct = 100;
 
           const renderAllPages = async () => {
             if (!document.getElementById(mountId)) return;
             mount.innerHTML = `
-              <div class="sticky top-0 z-20 flex items-center justify-between gap-2 bg-[#091530]/95 text-white px-3 py-2 text-[11px] font-bold">
-                <span>${pdfDoc.numPages} Page${pdfDoc.numPages > 1 ? 's' : ''} • View-Only</span>
-                <div class="flex items-center gap-1.5">
+              <div class="sticky top-0 left-0 z-20 flex items-center justify-between gap-2 bg-[#091530]/95 text-white px-3 py-2 text-[11px] font-bold">
+                <span class="truncate">${pdfDoc.numPages} Page${pdfDoc.numPages > 1 ? 's' : ''} • View-Only</span>
+                <div class="flex items-center gap-1 shrink-0">
                   <button type="button" id="${mountId}_zout" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 font-black text-sm">−</button>
-                  <span class="font-mono text-[10px] text-amber-300">${Math.round(zoomScale * 100)}%</span>
+                  <span class="font-mono text-[10px] text-amber-300 min-w-[36px] text-center">${zoomPct}%</span>
                   <button type="button" id="${mountId}_zin" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 font-black text-sm">+</button>
+                  <button type="button" id="${mountId}_zfit" class="px-2 h-7 rounded-lg bg-[#f5b81b] text-[#091530] font-black text-[10px]">Fit</button>
                 </div>
               </div>
-              <div id="${mountId}_pages" class="p-2.5 space-y-3 bg-slate-200/80"></div>
+              <div id="${mountId}_scroll" class="overflow-auto bg-slate-200/80 p-2.5" style="max-height:calc(64vh - 42px); -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y pinch-zoom;">
+                <div id="${mountId}_pages" class="space-y-3 inline-block min-w-full"></div>
+              </div>
             `;
             const pagesHost = document.getElementById(mountId + '_pages');
             const zout = document.getElementById(mountId + '_zout');
             const zin = document.getElementById(mountId + '_zin');
-            if (zout) zout.onclick = () => { zoomScale = Math.max(0.85, Number((zoomScale - 0.25).toFixed(2))); renderAllPages(); };
-            if (zin) zin.onclick = () => { zoomScale = Math.min(2.6, Number((zoomScale + 0.25).toFixed(2))); renderAllPages(); };
+            const zfit = document.getElementById(mountId + '_zfit');
+            if (zout) zout.onclick = () => { zoomPct = Math.max(60, zoomPct - 25); renderAllPages(); };
+            if (zin) zin.onclick = () => { zoomPct = Math.min(300, zoomPct + 25); renderAllPages(); };
+            if (zfit) zfit.onclick = () => { fitWidth = Math.max(260, (mount.clientWidth || 340) - 24); zoomPct = 100; renderAllPages(); };
 
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
             for (let pNum = 1; pNum <= pdfDoc.numPages; pNum++) {
               if (!document.getElementById(mountId + '_pages')) return;
               const page = await pdfDoc.getPage(pNum);
-              const viewport = page.getViewport({ scale: zoomScale });
+              const baseVp = page.getViewport({ scale: 1 });
+              const targetScale = (fitWidth / baseVp.width) * (zoomPct / 100);
+              const viewport = page.getViewport({ scale: targetScale });
               const wrap = document.createElement('div');
-              wrap.className = 'relative bg-white rounded-xl shadow-sm overflow-hidden border border-slate-300';
+              wrap.className = 'relative bg-white rounded-xl shadow-sm overflow-hidden border border-slate-300 mx-auto';
+              wrap.style.width = Math.round(viewport.width) + 'px';
               const canvas = document.createElement('canvas');
               canvas.width = Math.floor(viewport.width * dpr);
               canvas.height = Math.floor(viewport.height * dpr);
-              canvas.style.width = '100%';
-              canvas.style.height = 'auto';
+              canvas.style.width = Math.round(viewport.width) + 'px';
+              canvas.style.height = Math.round(viewport.height) + 'px';
               canvas.style.display = 'block';
               const ctx = canvas.getContext('2d');
               ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1631,7 +1640,7 @@
                 <span class="flex items-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i> VIEW-ONLY PROTECTED PDF</span>
                 <span class="font-mono text-slate-300">${shortLivedToken}</span>
               </div>
-              <div id="matPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-300 bg-slate-100 select-none" oncontextmenu="return false"></div>
+              <div id="matPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-hidden border border-slate-300 bg-slate-100 select-none" oncontextmenu="return false"></div>
               <p class="text-[10px] text-slate-500 mt-2 text-center">View-Only Mode • Download, Print &amp; External Sharing disabled.</p>
             `;
           } else if (secureEmbed) {
@@ -1668,7 +1677,7 @@
             pendingPdfCanvas = { mountId: 'matPdfCanvasMount', src: rawEmbed, wm: isAdminPreview ? '' : `${unlockInfo.studentName || 'Aafano Student'} • View-Only` };
             bodyHtml = `
               ${item.description ? `<p class="text-xs text-slate-600 mb-3">${esc(item.description)}</p>` : ''}
-              <div id="matPdfCanvasMount" class="w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
+              <div id="matPdfCanvasMount" class="w-full h-[64vh] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
               ${isAdminPreview ? `<div class="text-[11px] text-emerald-700 font-bold mt-2 text-center">Admin Preview Mode (Full Access)</div>` : ''}
             `;
           } else if (rawEmbed) {
@@ -1916,8 +1925,9 @@
         if (ui.showMockSchedule) {
           return renderMockScheduleScreen(course);
         }
+        const matSubjects = Array.isArray(course.materialSubjects) ? course.materialSubjects : [];
         if (ui.activeCourseSubjectId) {
-          const subObj = (course.subjects || []).find(s => s.id === ui.activeCourseSubjectId);
+          const subObj = matSubjects.find(s => s.id === ui.activeCourseSubjectId);
           if (subObj) {
             return renderSubjectMaterialsGrid(course, subObj, publishedCourseMats);
           }
@@ -1933,7 +1943,7 @@
           'from-[#0F766E] to-[#14B8A6] shadow-teal-500/25'
         ];
         const subIcons = ['book-open', 'flask-conical', 'calculator', 'heart-pulse', 'globe', 'layers'];
-        const subjectTiles = (course.subjects || []).map((s, idx) => `
+        const subjectTiles = matSubjects.map((s, idx) => `
           <button type="button" data-open-course-subject="${s.id}" class="text-left rounded-3xl bg-gradient-to-br ${gradients[idx % gradients.length]} text-white p-4 min-h-[118px] shadow-lg flex flex-col justify-between transition active:scale-[0.98] hover:brightness-105">
             <div class="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
               <i data-lucide="${subIcons[idx % subIcons.length]}" class="w-5 h-5 text-white"></i>
@@ -1945,14 +1955,17 @@
         return `
           <section class="space-y-4 animate-in">
             <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-5 shadow-xl border border-amber-400/35">
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#f5b81b] text-[#091530] text-[10px] font-extrabold uppercase tracking-wider">${esc(course.badge)}</span>
-                  <h2 class="text-xl font-black mt-2 leading-snug">${esc(course.name)}</h2>
-                </div>
-                <button type="button" id="backToCoursesBtn" aria-label="Close" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 transition">
-                  <i data-lucide="x" class="w-5 h-5 text-white"></i>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <button type="button" id="backToCoursesBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
                 </button>
+                <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                  <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                </button>
+              </div>
+              <div class="min-w-0">
+                <span class="inline-block px-2.5 py-0.5 rounded-full bg-white/15 text-[#f5b81b] text-[10px] font-extrabold uppercase tracking-wider">${esc(course.badge)}</span>
+                <h2 class="text-xl font-black mt-2 leading-snug">${esc(course.name)}</h2>
               </div>
               <button type="button" id="paidPagePlayMarkpotiBtn" class="mt-4 w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] hover:brightness-105 text-[#091530] font-black text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition">
                 <i data-lucide="crown" class="w-5 h-5"></i>
@@ -2013,7 +2026,7 @@
               <span class="flex items-center gap-1.5"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> ${isAdminPreview ? 'ADMIN EBOOK PREVIEW' : 'PROTECTED VIEW-ONLY EBOOK'}</span>
               <span class="font-mono text-slate-300">${shortTok}</span>
             </div>
-            <div id="ebPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-y-auto border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
+            <div id="ebPdfCanvasMount" class="relative w-full h-[64vh] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 select-none" oncontextmenu="return false"></div>
             ${!isAdminPreview ? `<p class="text-[10px] text-slate-500 mt-2 text-center font-semibold">View-Only Mode • Downloading, Printing &amp; Sharing are disabled.</p>` : ''}
           `;
         } else if (secureEmbed) {
@@ -2684,12 +2697,17 @@
 
         return `
           <section class="space-y-4 animate-in">
-            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 flex items-center gap-3">
-              <button type="button" id="backToCourseSubjectsBtn" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 transition">
-                <i data-lucide="arrow-left" class="w-5 h-5 text-white"></i>
-              </button>
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" id="backToCourseSubjectsBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
+                </button>
+                <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                  <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                </button>
+              </div>
               <div class="min-w-0">
-                <div class="inline-block px-2 py-0.5 rounded-full bg-[#f5b81b] text-[#091530] text-[9px] font-extrabold uppercase tracking-wider truncate max-w-full">${esc(course.name)}</div>
+                <div class="inline-block px-2 py-0.5 rounded-full bg-white/15 text-[#f5b81b] text-[9px] font-extrabold uppercase tracking-wider truncate max-w-full">${esc(course.name)}</div>
                 <h2 class="text-lg font-black leading-tight mt-1 truncate">${esc(subObj.name)}</h2>
               </div>
             </div>
@@ -2702,10 +2720,51 @@
         `;
       }
 
+      function getSavedMockUsername() {
+        try { return (localStorage.getItem('aafano_mock_username_v1') || '').trim(); } catch (e) { return ''; }
+      }
+      function saveMockUsername(val) {
+        try { localStorage.setItem('aafano_mock_username_v1', String(val || '').trim()); } catch (e) {}
+      }
+
+      function renderMockAnswerSheetHtml(questions, userAnswers) {
+        const letters = ['A', 'B', 'C', 'D'];
+        const ansMap = userAnswers || {};
+        return (questions || []).map((q, idx) => {
+          const rawChosen = ansMap[idx] !== undefined ? ansMap[idx] : ansMap[String(idx)];
+          const hasAns = rawChosen !== undefined && rawChosen !== null && rawChosen !== '';
+          const chosen = hasAns ? Number(rawChosen) : -1;
+          const correctIdx = Number(q.ans);
+          const isOk = hasAns && chosen === correctIdx;
+          const statusCls = isOk
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : (hasAns ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-600');
+          const statusLabel = isOk ? '✓ Correct' : (hasAns ? '✗ Wrong' : 'Not answered');
+          const opts = q.options || [];
+          const chosenText = hasAns ? `${letters[chosen] || chosen + 1}. ${opts[chosen] ?? ''}` : 'Not answered';
+          const correctText = `${letters[correctIdx] || correctIdx + 1}. ${opts[correctIdx] ?? ''}`;
+          return `
+            <div class="rounded-2xl bg-white border border-slate-200 p-3.5 text-left space-y-2 shadow-sm">
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-[11px] font-black text-[#091530]">Q${idx + 1}.</span>
+                <span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${statusCls}">${statusLabel}</span>
+              </div>
+              ${q.imageUrl ? `<img src="${esc(q.imageUrl)}" alt="Question" class="w-full max-h-44 object-contain rounded-xl border border-slate-200 bg-slate-50" />` : ''}
+              <div class="text-xs font-bold text-[#091530] leading-relaxed whitespace-pre-line">${esc(q.q)}</div>
+              <div class="text-[11px] space-y-1 pt-1">
+                <div class="px-2.5 py-1.5 rounded-lg border ${statusCls}"><strong>Your Answer:</strong> ${esc(chosenText)}</div>
+                <div class="px-2.5 py-1.5 rounded-lg border bg-emerald-50 border-emerald-200 text-emerald-900"><strong>Correct Answer:</strong> ${esc(correctText)}</div>
+              </div>
+            </div>
+          `;
+        }).join('') || '<div class="text-xs text-slate-500 text-center py-4">No questions found.</div>';
+      }
+
       function renderMockScheduleScreen(course) {
         const tests = (db.mockTests || []).filter(t => t.courseId === course.id)
           .sort((a, b) => Number(a.serialNo || 0) - Number(b.serialNo || 0));
         const attempts = getMockAttemptMap();
+        const savedUser = getSavedMockUsername();
 
         const rows = tests.map(t => {
           const status = getMockTestStatus(t);
@@ -2725,7 +2784,7 @@
             }
           } else if (status === 'ended') {
             if (attempt) {
-              actionHtml = `<button type="button" data-view-mock-result="${t.id}" class="mt-3 w-full py-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black transition hover:bg-[#112554]">View Result</button>`;
+              actionHtml = `<button type="button" data-view-mock-result="${t.id}" class="mt-3 w-full py-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black transition hover:bg-[#112554]">View Result &amp; Answer Sheet</button>`;
             } else {
               actionHtml = `<div class="mt-3 text-[11px] font-bold text-slate-400 text-center">Exam ended</div>`;
             }
@@ -2752,14 +2811,26 @@
 
         return `
           <section class="space-y-4 animate-in">
-            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 flex items-center gap-3">
-              <button type="button" id="backFromMockScheduleBtn" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">
-                <i data-lucide="arrow-left" class="w-5 h-5 text-white"></i>
-              </button>
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-4 shadow-xl border border-amber-400/30 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" id="backFromMockScheduleBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
+                </button>
+                <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                  <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                </button>
+              </div>
               <div class="min-w-0">
                 <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#f5b81b]">${esc(course.name)}</div>
                 <h2 class="text-lg font-black leading-tight">Mock Test Schedule</h2>
               </div>
+            </div>
+            <div class="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Your Username / Roll No. (Private)</div>
+                <div class="text-xs font-black text-[#091530] truncate">${savedUser ? esc(savedUser) : 'Not set yet — asked before exam'}</div>
+              </div>
+              <button type="button" id="editMockUsernameBtn" class="px-3 py-1.5 rounded-xl bg-slate-100 text-[#091530] text-[11px] font-bold shrink-0">${savedUser ? 'Change' : 'Set'}</button>
             </div>
             <div class="space-y-3">
               ${rows || '<div class="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs text-slate-500 font-semibold">No mock tests scheduled yet. Check back soon!</div>'}
@@ -2848,8 +2919,10 @@
         const startedAt = Number(ui.mockExamStartedAt || Date.now());
         const timeSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
         const devId = getAnonMockDeviceId();
+        const username = getSavedMockUsername() || devId.slice(0, 10);
+        const savedAnswers = Object.assign({}, ui.mockExamAnswers);
 
-        attempts[testId] = { score, totalMarks, timeSec, submittedAt: Date.now(), synced: false, deviceId: devId };
+        attempts[testId] = { score, totalMarks, timeSec, submittedAt: Date.now(), synced: false, deviceId: devId, username, answers: savedAnswers };
         saveMockAttemptMap(attempts);
         if (window._mockTimerInterval) { clearInterval(window._mockTimerInterval); window._mockTimerInterval = null; }
         ui.activeMockExamId = null;
@@ -2869,9 +2942,11 @@
             body: JSON.stringify({
               test_id: testId,
               device_id: rec.deviceId || getAnonMockDeviceId(),
+              username: rec.username || getSavedMockUsername() || 'student',
               score: Number(rec.score),
               total_marks: Number(rec.totalMarks),
-              time_sec: Number(rec.timeSec)
+              time_sec: Number(rec.timeSec),
+              answers: rec.answers || {}
             })
           });
           if (res.ok) {
@@ -2888,14 +2963,19 @@
         if (!mine.synced) await syncMockResultToSupabase(testId, mine);
         const cfg = getCloudConfig();
         if (!cfg || !cfg.url || !cfg.key) return 1;
+        const devId = mine.deviceId || getAnonMockDeviceId();
         try {
-          const res = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/mock_results?test_id=eq.${encodeURIComponent(testId)}&select=device_id,score,time_sec&order=score.desc,time_sec.asc`, {
-            headers: buildSupabaseHeaders(cfg.key)
+          const rpcRes = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/rpc/get_my_mock_result`, {
+            method: 'POST',
+            headers: buildSupabaseHeaders(cfg.key, { 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ p_test_id: testId, p_device_id: devId })
           });
-          if (!res.ok) return null;
-          const rows = await res.json();
-          const idx = rows.findIndex(r => r.device_id === (mine.deviceId || getAnonMockDeviceId()));
-          return idx >= 0 ? idx + 1 : null;
+          if (rpcRes.ok) {
+            const data = await rpcRes.json();
+            const row = Array.isArray(data) ? data[0] : data;
+            if (row && row.my_rank != null) return Number(row.my_rank);
+          }
+          return null;
         } catch (e) {
           return null;
         }
@@ -2906,21 +2986,35 @@
         const attempt = test ? getMockAttemptMap()[test.id] : null;
         if (!test || !attempt) { ui.activeMockResultId = null; return renderMockScheduleScreen(course); }
         const rankText = ui.activeMockRankValue != null ? String(ui.activeMockRankValue) : '...';
+        const answerSheetHtml = renderMockAnswerSheetHtml(test.questions || [], attempt.answers || {});
         return `
           <section class="space-y-4 animate-in">
-            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-6 shadow-xl border-2 border-[#f5b81b] text-center">
-              <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#f5b81b]">Mock Test #${esc(test.serialNo || 1)} Result</div>
-              <div class="grid grid-cols-2 gap-3 mt-5">
-                <div class="rounded-2xl bg-white/10 p-4 border border-white/15">
-                  <div class="text-[11px] font-bold text-slate-300 uppercase">Score</div>
-                  <div class="text-3xl font-black text-white mt-1">${esc(attempt.score)} / ${esc(attempt.totalMarks)}</div>
-                </div>
-                <div class="rounded-2xl bg-white/10 p-4 border border-white/15">
-                  <div class="text-[11px] font-bold text-slate-300 uppercase">Rank</div>
-                  <div class="text-3xl font-black text-[#f5b81b] mt-1">${esc(rankText)}</div>
+            <div class="rounded-3xl bg-gradient-to-br from-[#0e2048] via-[#091530] to-[#060e20] text-white p-5 shadow-xl border-2 border-[#f5b81b] space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" id="backFromMockResultBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
+                </button>
+                <button type="button" data-go-home="1" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5b81b] text-[#091530] text-[11px] font-black transition">
+                  <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+                </button>
+              </div>
+              <div class="text-center">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#f5b81b]">Mock Test #${esc(test.serialNo || 1)} Result</div>
+                <div class="grid grid-cols-2 gap-3 mt-4">
+                  <div class="rounded-2xl bg-white/10 p-4 border border-white/15">
+                    <div class="text-[11px] font-bold text-slate-300 uppercase">Score</div>
+                    <div class="text-3xl font-black text-white mt-1">${esc(attempt.score)} / ${esc(attempt.totalMarks)}</div>
+                  </div>
+                  <div class="rounded-2xl bg-white/10 p-4 border border-white/15">
+                    <div class="text-[11px] font-bold text-slate-300 uppercase">Rank</div>
+                    <div class="text-3xl font-black text-[#f5b81b] mt-1">${esc(rankText)}</div>
+                  </div>
                 </div>
               </div>
-              <button type="button" id="backFromMockResultBtn" class="mt-6 w-full py-3 rounded-2xl bg-[#f5b81b] text-[#091530] text-sm font-black">Back to Mock Tests</button>
+            </div>
+            <div class="space-y-2.5">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Your Answer Sheet</div>
+              ${answerSheetHtml}
             </div>
           </section>
         `;
@@ -5491,6 +5585,16 @@
               render();
               return;
             }
+            let uname = getSavedMockUsername();
+            if (!uname) {
+              const entered = prompt('Enter your Username / Roll No. (kept private):');
+              if (!entered || !entered.trim()) {
+                showToast('Username / Roll No. is required to start the Mock Test.', 'alert-circle');
+                return;
+              }
+              uname = entered.trim();
+              saveMockUsername(uname);
+            }
             const qs = (test.questions || []).map((q, idx) => Object.assign({}, q, { _origIdx: idx }));
             ui.mockExamOrder = shuffleArray(qs);
             ui.mockExamIdx = 0;
@@ -5551,6 +5655,32 @@
         const backFromMockResultBtn = document.getElementById('backFromMockResultBtn');
         if (backFromMockResultBtn) {
           backFromMockResultBtn.onclick = () => { ui.activeMockResultId = null; render(); };
+        }
+        document.querySelectorAll('[data-go-home]').forEach(btn => {
+          btn.onclick = () => {
+            playTone('click');
+            ui.activePaidCourseId = null;
+            ui.activeCourseSubjectId = null;
+            ui.activeMaterialFolder = null;
+            ui.showMockSchedule = false;
+            ui.activeMockExamId = null;
+            ui.activeMockResultId = null;
+            ui.activeTab = 'courses';
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+        });
+        const editMockUsernameBtn = document.getElementById('editMockUsernameBtn');
+        if (editMockUsernameBtn) {
+          editMockUsernameBtn.onclick = () => {
+            const cur = getSavedMockUsername();
+            const val = prompt('Enter your Username / Roll No. (kept private):', cur);
+            if (val && val.trim()) {
+              saveMockUsername(val.trim());
+              showToast('Username / Roll No. saved!');
+              render();
+            }
+          };
         }
         const paidPlayMkp = document.getElementById('paidPagePlayMarkpotiBtn');
         if (paidPlayMkp) {

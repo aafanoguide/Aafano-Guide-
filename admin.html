@@ -16,8 +16,8 @@
     // Optional: Paste your Supabase Project URL & Publishable Key here for all-student cloud auto-sync
     window.AAFANO_CLOUD_CONFIG = {
       url: 'https://aexjkzljxvcvcftuierd.supabase.co',
-      anonKey: 'sb_publishable_pYdnyp7klLlXMyweblVxpA_Chc2fgus'
-};
+      anonKey: ''
+    };
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -915,6 +915,7 @@
               courses: db.courses,
               mcqs: db.mcqs,
               studyMaterials: db.studyMaterials,
+              mockTests: Array.isArray(db.mockTests) ? db.mockTests : [],
               ebooks: db.ebooks,
               markpotiConfig: db.markpotiConfig,
               markpotiSubscriptions: db.markpotiSubscriptions,
@@ -990,6 +991,7 @@
             if (Array.isArray(remote.courses)) db.courses = remote.courses;
             if (Array.isArray(remote.mcqs)) db.mcqs = remote.mcqs;
             if (Array.isArray(remote.studyMaterials)) db.studyMaterials = remote.studyMaterials;
+        if (Array.isArray(remote.mockTests)) db.mockTests = remote.mockTests;
             if (Array.isArray(remote.ebooks)) db.ebooks = remote.ebooks;
             if (remote.markpotiConfig) db.markpotiConfig = { ...db.markpotiConfig, ...remote.markpotiConfig };
             if (remote.markpotiSubscriptions) db.markpotiSubscriptions = remote.markpotiSubscriptions;
@@ -1034,6 +1036,7 @@
       let db = loadState();
       if (!db.demoAttempts) db.demoAttempts = {};
       if (!Array.isArray(db.studyMaterials)) db.studyMaterials = createDefaultData().studyMaterials;
+        if (!Array.isArray(db.mockTests)) db.mockTests = [];
       if (!Array.isArray(db.students)) db.students = createDefaultData().students;
       if (!Array.isArray(db.payments)) db.payments = createDefaultData().payments;
       if (!Array.isArray(db.adminAuditLog)) db.adminAuditLog = createDefaultData().adminAuditLog;
@@ -1259,6 +1262,7 @@
       }
 
       function isCourseUnlockedActive(courseId) {
+        if (ui.adminUnlocked) return true;
         const info = db.unlockedCourses && db.unlockedCourses[courseId];
         if (!info) return false;
         const today = new Date().toISOString().slice(0, 10);
@@ -2743,7 +2747,7 @@
           const picked = pool.filter(m => fixedIds.includes(m.id));
           if (picked.length) pool = picked;
         }
-        return pool.slice(0, Math.max(1, Number(cfg.defaultFreeLimit || 5)));
+        return shuffleArray(pool);
       }
 
       function getTopicFreeRule(topicId) {
@@ -2964,7 +2968,7 @@
           saveState(false);
         }
 
-        const isPremium = isMarkpotiPremiumActive() || isCourseUnlockedActive(ui.quizCourseId);
+        const isPremium = ui.adminUnlocked || isMarkpotiPremiumActive() || isCourseUnlockedActive(ui.quizCourseId);
         if (!isPremium && ui.quizTopicId !== 'all') {
           const rule = getTopicFreeRule(ui.quizTopicId);
           if (!rule.isFree) {
@@ -2994,6 +2998,7 @@
         ui.quizLocked = false;
         ui.quizEliminated = [];
         ui.quizPoints = 0;
+        ui.quizCleared = 0;
         ui.quizCorrectCount = 0;
         ui.quizPhase = 'playing';
         ui.lifelines = { fifty: true, poll: true, dropOne: true, switchQ: true };
@@ -3038,7 +3043,7 @@
 
         const cfg = db.markpotiConfig || { premiumPrice: 39, premiumValidityDays: 30 };
         const subInfo = getMarkpotiStudentSub();
-        const isPremium = isMarkpotiPremiumActive() || isCourseUnlockedActive(ui.quizCourseId);
+        const isPremium = ui.adminUnlocked || isMarkpotiPremiumActive() || isCourseUnlockedActive(ui.quizCourseId);
         const matchedMcqs = isPremium
           ? getFilteredMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, ui.quizMedium)
           : getFixedFreeMcqs(ui.quizCourseId, ui.quizSubjectId, ui.quizTopicId, ui.quizMedium);
@@ -3305,7 +3310,8 @@
         const sub = course?.subjects.find(s => s.id === ui.quizSubjectId);
         const top = sub?.topics.find(t => t.id === ui.quizTopicId);
         const totalQ = ui.quizQueue.length || 16;
-        const accuracy = Math.round((ui.quizCleared / totalQ) * 100);
+        const safeCleared = Math.min(totalQ, Math.max(0, ui.quizCleared || 0));
+        const accuracy = Math.min(100, Math.round((safeCleared / totalQ) * 100));
         const courseLabel = `${course?.name || 'Course'} • ${sub ? sub.name : 'All Subjects'} • ${top ? top.name : 'Direct / All Topics'}`;
 
         return `
@@ -3336,7 +3342,7 @@
               <div class="grid grid-cols-3 gap-2.5 text-center">
                 <div class="rounded-2xl bg-[#071128] border border-white/10 p-3">
                   <div class="text-[10px] text-slate-400 font-semibold">Questions<br/>Cleared</div>
-                  <div class="text-base font-black text-emerald-400 mt-1">${ui.quizCleared}/${totalQ}</div>
+                  <div class="text-base font-black text-emerald-400 mt-1">${safeCleared}/${totalQ}</div>
                 </div>
                 <div class="rounded-2xl bg-[#071128] border border-white/10 p-3">
                   <div class="text-[10px] text-slate-400 font-semibold">Accuracy</div>
@@ -3353,6 +3359,9 @@
               </button>
               <button type="button" id="playAgainBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#f5b81b] to-[#f59e0b] text-[#091530] font-black text-sm flex items-center justify-center gap-2 transition">
                 <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Play 16-MCQ Quiz Again
+              </button>
+              <button type="button" id="changeQuizTopicBtn" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs flex items-center justify-center gap-2 transition">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4"></i> Change Topic / Subject / Course
               </button>
             </div>
           </section>
@@ -3448,6 +3457,7 @@
           { id: 'ebooks', label: '7. eBooks' },
           { id: 'payments', label: '8. Payments' },
           { id: 'codes', label: '9. Codes' },
+          { id: 'mocktests', label: 'Mock Tests' },
           { id: 'reports', label: '10. Reports' },
           { id: 'settings', label: '11. Settings' }
         ];
@@ -3462,6 +3472,7 @@
         else if (ui.adminTab === 'ebooks') tabContent = renderAdminEbooksTab();
         else if (ui.adminTab === 'payments') tabContent = renderAdminPaymentsTab();
         else if (ui.adminTab === 'codes') tabContent = renderAdminCodesTab();
+        else if (ui.adminTab === 'mocktests') tabContent = renderAdminMockTestsTab();
         else if (ui.adminTab === 'reports') tabContent = renderAdminReportsTab();
         else tabContent = renderAdminSettingsTab();
 
@@ -3651,6 +3662,61 @@
                   </div>
                 `;
               }).join('') || '<div class="text-xs text-slate-400 text-center py-4">No payments found.</div>'}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderAdminMockTestsTab() {
+        if (!Array.isArray(db.mockTests)) db.mockTests = [];
+        const editing = ui.editingMockTestId ? db.mockTests.find(t => t.id === ui.editingMockTestId) : null;
+        const cId = editing?.courseId || ui.adminMockCourseId || db.courses[0]?.id || '';
+        const listHtml = db.mockTests.map(t => {
+          const c = db.courses.find(x => x.id === t.courseId);
+          return `
+            <div class="rounded-2xl border border-slate-200 bg-white p-3.5 flex items-start justify-between gap-3">
+              <div class="min-w-0 text-xs space-y-0.5">
+                <div class="font-black text-[#091530]">#${esc(t.serialNo || 1)} — ${esc(c?.name || 'Course')}</div>
+                <div class="text-slate-600">${esc(t.date)} • ${esc(t.startTime)}–${esc(t.endTime)} IST • ${esc(t.totalMarks)} Marks</div>
+                <div class="text-slate-500">Subjects: ${esc(t.subjectsCovered || 'All')} • ${(t.questions || []).length} MCQs</div>
+              </div>
+              <div class="flex gap-1.5 shrink-0">
+                <button type="button" data-edit-mock-test="${t.id}" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-bold">Edit</button>
+                <button type="button" data-del-mock-test="${t.id}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold">Del</button>
+              </div>
+            </div>
+          `;
+        }).join('') || '<div class="text-xs text-slate-400 italic">No mock tests scheduled yet.</div>';
+
+        return `
+          <div class="space-y-4">
+            <div class="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
+              <div class="text-sm font-black text-[#091530]">${editing ? 'Edit Mock Test #' + esc(editing.serialNo) : 'Create Scheduled Mock Test'}</div>
+              <select id="mtCourseSel" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-white">
+                ${db.courses.map(c => `<option value="${c.id}" ${c.id === cId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select>
+              <div class="grid grid-cols-2 gap-2">
+                <input id="mtSerialInput" type="number" min="1" placeholder="Serial No. (e.g. 1)" value="${esc(editing?.serialNo ?? (db.mockTests.length + 1))}" class="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                <input id="mtMarksInput" type="number" min="1" placeholder="Total Marks (e.g. 50)" value="${esc(editing?.totalMarks ?? 50)}" class="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              </div>
+              <input id="mtDateInput" type="date" value="${esc(editing?.date || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <div class="grid grid-cols-2 gap-2">
+                <div><label class="text-[10px] font-bold text-slate-500">Start Time (IST)</label><input id="mtStartInput" type="time" value="${esc(editing?.startTime || '10:00')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">End Time (IST)</label><input id="mtEndInput" type="time" value="${esc(editing?.endTime || '11:00')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /></div>
+              </div>
+              <input id="mtSubjectsInput" type="text" placeholder="Subjects Covered (e.g. English, General Science)" value="${esc(editing?.subjectsCovered || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <div>
+                <label class="text-[10px] font-bold text-slate-500">Exam MCQs (JSON Array: q, options, ans, imageUrl)</label>
+                <textarea id="mtQuestionsJson" rows="5" placeholder='[{"q":"...","options":["A","B","C","D"],"ans":0}]' class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono mt-1">${esc(editing ? JSON.stringify(editing.questions || [], null, 2) : '')}</textarea>
+              </div>
+              <div class="flex gap-2">
+                <button type="button" id="saveMockTestBtn" class="flex-1 py-2.5 rounded-xl bg-[#091530] text-[#f5b81b] text-xs font-black">${editing ? 'Update Mock Test' : 'Save Mock Test'}</button>
+                ${editing ? `<button type="button" id="cancelMockEditBtn" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Cancel</button>` : ''}
+              </div>
+            </div>
+            <div class="space-y-2">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 px-1">Scheduled Mock Tests (${db.mockTests.length})</div>
+              ${listHtml}
             </div>
           </div>
         `;
@@ -4100,7 +4166,10 @@
                   <button type="button" data-cycle-sub-med="${sub.id}" title="Tap to switch Medium" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${ (sub.medium || 'Both') === 'Assamese' ? 'bg-amber-100 text-amber-900 border-amber-300' : (sub.medium || 'Both') === 'English' ? 'bg-blue-100 text-blue-900 border-blue-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' }">${esc(sub.medium || 'Both')} ↻</button>
                   <span class="text-slate-400 font-semibold">(${directCount} direct)</span>
                 </div>
-                <button type="button" data-del-subject="${sub.id}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold shrink-0">Del</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-edit-subject="${sub.id}" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-bold">Edit</button>
+                  <button type="button" data-del-subject="${sub.id}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold">Del</button>
+                </div>
               </div>
               <div class="space-y-1.5 pl-2">
                 ${sub.topics.map(t => {
@@ -4108,7 +4177,10 @@
                   return `
                     <div class="flex items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-xl px-3 py-2">
                       <span class="text-xs font-semibold text-slate-700">${esc(t.name)} <span class="text-slate-400 font-normal">(${tCount} MCQs)</span></span>
-                      <button type="button" data-del-topic="${sub.id}|${t.id}" class="text-rose-600 text-[11px] font-bold px-2 py-0.5 rounded hover:bg-rose-50">Del</button>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" data-edit-topic="${sub.id}|${t.id}" class="text-blue-700 text-[11px] font-bold px-2 py-0.5 rounded hover:bg-blue-50">Edit</button>
+                        <button type="button" data-del-topic="${sub.id}|${t.id}" class="text-rose-600 text-[11px] font-bold px-2 py-0.5 rounded hover:bg-rose-50">Del</button>
+                      </div>
                     </div>
                   `;
                 }).join('') || '<div class="text-[11px] text-slate-400 italic">No topics yet.</div>'}
@@ -4347,16 +4419,22 @@
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">3. Subject *</label>
-              <select id="admMcqSubject" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
-                ${subjects.map(s => `<option value="${s.id}" ${s.id === ui.adminMcqSubjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
-              </select>
+              <div class="flex gap-2">
+                <select id="admMcqSubject" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                  ${subjects.map(s => `<option value="${s.id}" ${s.id === ui.adminMcqSubjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+                </select>
+                <button type="button" id="mcqEditSubjectBtn" class="shrink-0 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold">Edit</button>
+              </div>
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">4. Topic (Optional)</label>
-              <select id="admMcqTopic" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
-                <option value="" ${ui.adminMcqTopicId === '' ? 'selected' : ''}>Direct under Subject (No Topic)</option>
-                ${topics.map(t => `<option value="${t.id}" ${t.id === ui.adminMcqTopicId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
-              </select>
+              <div class="flex gap-2">
+                <select id="admMcqTopic" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                  <option value="" ${ui.adminMcqTopicId === '' ? 'selected' : ''}>Direct under Subject (No Topic)</option>
+                  ${topics.map(t => `<option value="${t.id}" ${t.id === ui.adminMcqTopicId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+                </select>
+                <button type="button" id="mcqEditTopicBtn" class="shrink-0 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold">Edit</button>
+              </div>
             </div>
 
             <div class="flex gap-2">
@@ -5614,10 +5692,68 @@
         }
         const playAgain = document.getElementById('playAgainBtn');
         if (playAgain) {
-          playAgain.onclick = () => { ui.quizPhase = 'setup'; render(); };
+          playAgain.onclick = () => { startMarkpotiQuiz(); };
+        }
+        const changeQuizTopicBtn = document.getElementById('changeQuizTopicBtn');
+        if (changeQuizTopicBtn) {
+          changeQuizTopicBtn.onclick = () => { ui.quizPhase = 'setup'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
         }
 
         // --- ADMIN PANEL ---
+        const saveMockTestBtn = document.getElementById('saveMockTestBtn');
+        if (saveMockTestBtn) {
+          saveMockTestBtn.onclick = () => {
+            if (!Array.isArray(db.mockTests)) db.mockTests = [];
+            const courseId = document.getElementById('mtCourseSel').value;
+            const serialNo = Number(document.getElementById('mtSerialInput').value || 1);
+            const totalMarks = Number(document.getElementById('mtMarksInput').value || 50);
+            const date = document.getElementById('mtDateInput').value;
+            const startTime = document.getElementById('mtStartInput').value;
+            const endTime = document.getElementById('mtEndInput').value;
+            const subjectsCovered = document.getElementById('mtSubjectsInput').value.trim();
+            const rawJson = document.getElementById('mtQuestionsJson').value.trim();
+            let questions = [];
+            if (rawJson) {
+              try {
+                const parsed = JSON.parse(rawJson);
+                if (!Array.isArray(parsed)) throw new Error('JSON must be an array');
+                questions = parsed;
+              } catch (e) {
+                showToast('Invalid JSON format for MCQs: ' + e.message, 'alert-circle');
+                return;
+              }
+            }
+            if (!date || !startTime || !endTime) {
+              showToast('Please select Date, Start Time, and End Time.', 'alert-circle');
+              return;
+            }
+            if (ui.editingMockTestId) {
+              const idx = db.mockTests.findIndex(x => x.id === ui.editingMockTestId);
+              if (idx >= 0) db.mockTests[idx] = { id: ui.editingMockTestId, courseId, serialNo, totalMarks, date, startTime, endTime, subjectsCovered, questions };
+              ui.editingMockTestId = null;
+              showToast('Mock test updated! Tap Push to Cloud.');
+            } else {
+              db.mockTests.push({ id: uid('mt'), courseId, serialNo, totalMarks, date, startTime, endTime, subjectsCovered, questions });
+              showToast('Mock test saved! Tap Push to Cloud.');
+            }
+            saveState();
+            render();
+          };
+        }
+        const cancelMockEditBtn = document.getElementById('cancelMockEditBtn');
+        if (cancelMockEditBtn) cancelMockEditBtn.onclick = () => { ui.editingMockTestId = null; render(); };
+        document.querySelectorAll('[data-edit-mock-test]').forEach(btn => {
+          btn.onclick = () => { ui.editingMockTestId = btn.dataset.editMockTest; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+        });
+        document.querySelectorAll('[data-del-mock-test]').forEach(btn => {
+          btn.onclick = () => {
+            if (!confirm('Delete this mock test?')) return;
+            db.mockTests = (db.mockTests || []).filter(x => x.id !== btn.dataset.delMockTest);
+            saveState();
+            showToast('Mock test deleted! Tap Push to Cloud.');
+            render();
+          };
+        });
         const unlockAdminBtn = document.getElementById('unlockAdminBtn');
         if (unlockAdminBtn) {
           unlockAdminBtn.onclick = () => {
@@ -6106,6 +6242,68 @@
             render();
           };
         });
+        document.querySelectorAll('[data-edit-subject]').forEach(btn => {
+          btn.onclick = () => {
+            const c = db.courses.find(x => x.id === ui.adminSubjectCourseId);
+            const s = c?.subjects.find(x => x.id === btn.dataset.editSubject);
+            if (!s) return;
+            const next = prompt('Rename Subject (keeps all MCQs & PDFs attached):', s.name);
+            if (next && next.trim() && next.trim() !== s.name) {
+              s.name = next.trim();
+              saveState();
+              showToast('Subject renamed');
+              render();
+            }
+          };
+        });
+        document.querySelectorAll('[data-edit-topic]').forEach(btn => {
+          btn.onclick = () => {
+            const [sid, tid] = btn.dataset.editTopic.split('|');
+            const c = db.courses.find(x => x.id === ui.adminSubjectCourseId);
+            const s = c?.subjects.find(x => x.id === sid);
+            const t = s?.topics.find(x => x.id === tid);
+            if (!t) return;
+            const next = prompt('Rename Topic (keeps all MCQs attached):', t.name);
+            if (next && next.trim() && next.trim() !== t.name) {
+              t.name = next.trim();
+              saveState();
+              showToast('Topic renamed');
+              render();
+            }
+          };
+        });
+        const mcqEditSubjectBtn = document.getElementById('mcqEditSubjectBtn');
+        if (mcqEditSubjectBtn) {
+          mcqEditSubjectBtn.onclick = () => {
+            const c = db.courses.find(x => x.id === ui.adminMcqCourseId);
+            const s = c?.subjects.find(x => x.id === ui.adminMcqSubjectId);
+            if (!s) return;
+            const next = prompt('Rename Subject (keeps all MCQs & PDFs attached):', s.name);
+            if (next && next.trim() && next.trim() !== s.name) {
+              s.name = next.trim();
+              saveState();
+              showToast('Subject renamed');
+              render();
+            }
+          };
+        }
+        const mcqEditTopicBtn = document.getElementById('mcqEditTopicBtn');
+        if (mcqEditTopicBtn) {
+          mcqEditTopicBtn.onclick = () => {
+            if (!ui.adminMcqTopicId) { showToast('Select a Topic first to rename.', 'info'); return; }
+            const c = db.courses.find(x => x.id === ui.adminMcqCourseId);
+            const s = c?.subjects.find(x => x.id === ui.adminMcqSubjectId);
+            const t = s?.topics.find(x => x.id === ui.adminMcqTopicId);
+            if (!t) return;
+            const next = prompt('Rename Topic (keeps all MCQs attached):', t.name);
+            if (next && next.trim() && next.trim() !== t.name) {
+              t.name = next.trim();
+              saveState();
+              showToast('Topic renamed');
+              render();
+            }
+          };
+        }
         document.querySelectorAll('[data-del-subject]').forEach(btn => {
           btn.onclick = () => {
             const c = db.courses.find(x => x.id === ui.adminSubjectCourseId);
